@@ -1,10 +1,11 @@
 import { COLOR_FAMILY_OPTIONS } from '../data/catalog';
-import type { BagLineItem, CatalogFilterState, Product } from '../types/fashion';
+import type { BagLineItem, CatalogFilterState, CategorySlug, Department, Product } from '../types/fashion';
 
 export const DEFAULT_FILTERS: CatalogFilterState = {
   search: '',
   department: 'all',
   category: 'all',
+  niche: 'all',
   styleEdit: 'all',
   color: 'all',
   size: 'all',
@@ -13,6 +14,65 @@ export const DEFAULT_FILTERS: CatalogFilterState = {
   maxPrice: 10000,
   sortBy: 'featured',
 };
+
+export interface CategoryOption {
+  slug: CategorySlug | 'all';
+  label: string;
+}
+
+export const CATEGORY_LABELS_BY_DEPT: Record<Department | 'all', CategoryOption[]> = {
+  all: [
+    { slug: 'all', label: 'All Categories' },
+    { slug: 'tailoring', label: 'Tailoring & Blazers' },
+    { slug: 'outerwear', label: 'Coats & Outerwear' },
+    { slug: 'knitwear', label: 'Cashmere & Knitwear' },
+    { slug: 'dresses', label: 'Silk Dresses & Skirts' },
+    { slug: 'shirts', label: 'Linen & Poplin Shirts' },
+    { slug: 'denim', label: 'Selvedge Denim' },
+    { slug: 'streetwear', label: 'Overshirts & Streetwear' },
+    { slug: 'active', label: 'Resort & Club Polos' },
+    { slug: 'footwear', label: 'Artisanal Footwear' },
+    { slug: 'bags', label: 'Leather Bags & Silk' },
+    { slug: 'watches', label: 'Maison Horology' },
+    { slug: 'eyewear', label: 'Acetate Eyewear' },
+  ],
+  women: [
+    { slug: 'all', label: 'All Womenswear' },
+    { slug: 'dresses', label: 'Silk Dresses & Skirts' },
+    { slug: 'tailoring', label: 'Sculpted Blazers & Suiting' },
+    { slug: 'outerwear', label: 'Trench Coats & Capes' },
+    { slug: 'knitwear', label: 'Cashmere & Cardigans' },
+    { slug: 'shirts', label: 'Silk & Poplin Blouses' },
+    { slug: 'denim', label: 'Wide-Leg Column Denim' },
+    { slug: 'active', label: 'Riviera Palazzo & Lounge' },
+    { slug: 'streetwear', label: 'Draped Atelier Tunics' },
+  ],
+  men: [
+    { slug: 'all', label: 'All Menswear' },
+    { slug: 'tailoring', label: 'Savile Blazers & Trousers' },
+    { slug: 'outerwear', label: 'Overcoats, Chore & Leather' },
+    { slug: 'shirts', label: 'Belgian Linen & Oxford' },
+    { slug: 'knitwear', label: 'Merino & Cashmere Knits' },
+    { slug: 'denim', label: 'Okayama Selvedge Denim' },
+    { slug: 'streetwear', label: 'Melton Overshirts & Tees' },
+    { slug: 'active', label: 'Riviera Golf & Knit Polos' },
+  ],
+  footwear: [
+    { slug: 'all', label: 'All Footwear' },
+    { slug: 'footwear', label: 'Loafers, Heels & Court Sneakers' },
+  ],
+  accessories: [
+    { slug: 'all', label: 'All Accoutrements' },
+    { slug: 'bags', label: 'Top-Handle Bags & Silk Scarves' },
+    { slug: 'watches', label: 'Automatic & Dress Watches' },
+    { slug: 'eyewear', label: 'Polarized Sunglasses' },
+  ],
+};
+
+export function getDepartmentNiches(products: Product[], department: Department | 'all'): string[] {
+  const scoped = department === 'all' ? products : products.filter((p) => p.department === department);
+  return Array.from(new Set(scoped.map((p) => p.niche))).sort();
+}
 
 export const FREE_SHIPPING_THRESHOLD = 5000;
 export const STANDARD_SHIPPING_FEE = 199;
@@ -37,6 +97,9 @@ export function filterAndSortProducts(
       return false;
     }
     if (filters.category !== 'all' && product.category !== filters.category) {
+      return false;
+    }
+    if (filters.niche !== 'all' && product.niche !== filters.niche) {
       return false;
     }
     if (
@@ -72,6 +135,7 @@ export function filterAndSortProducts(
         product.subtitle,
         product.fabric,
         product.category,
+        product.niche,
         product.department,
         ...product.styleEdits,
         ...product.colors.map((c) => c.name),

@@ -28,7 +28,11 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
   const wishlisted = isWishlisted(product.id);
 
   const related = CATALOG.filter(
-    (p) => p.id !== product.id && (p.department === product.department || p.category === product.category)
+    (p) =>
+      p.id !== product.id &&
+      (p.niche === product.niche ||
+        p.department === product.department ||
+        p.category === product.category)
   ).slice(0, 4);
 
   const handleAdd = async () => {
@@ -40,11 +44,14 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 sm:py-12">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-8 flex items-center gap-2 text-xs text-[#5C5852]">
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-8 flex items-center gap-2 text-xs text-[var(--text-secondary)] flex-wrap"
+      >
         <button
           type="button"
           onClick={() => navigate('/shop')}
-          className="inline-flex items-center gap-1.5 hover:text-[#141413] transition-colors"
+          className="inline-flex items-center gap-1.5 hover:text-[var(--accent-cognac)] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Collection</span>
@@ -53,7 +60,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
         <button
           type="button"
           onClick={() => navigate(`/${product.department}`)}
-          className="capitalize hover:text-[#141413]"
+          className="capitalize hover:text-[var(--accent-cognac)]"
         >
           {product.department}
         </button>
@@ -61,44 +68,46 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
         <button
           type="button"
           onClick={() => navigate(`/category/${product.category}`)}
-          className="capitalize hover:text-[#141413]"
+          className="capitalize hover:text-[var(--accent-cognac)]"
         >
           {product.category}
         </button>
         <span aria-hidden="true">/</span>
-        <span className="text-[#141413] truncate">{product.name}</span>
+        <span className="text-[var(--text-primary)] truncate">{product.name}</span>
       </nav>
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        {/* Left: Sticky Garment Studio Plate (Zero 3D Look-Around) */}
+        {/* Left: Sticky Real Studio Photo with Live Dye Colourway */}
         <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
           <div
             data-cursor="view"
-            className="aspect-[4/5] w-full border border-[#E6E2DA] bg-[#F2EFE9] overflow-hidden"
+            className="aspect-[4/5] w-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] overflow-hidden"
           >
             <GarmentStudioPlate
               silhouette={product.silhouette}
+              imageUrl={product.imageUrl}
               color={activeColor}
               productName={product.name}
+              isDefaultColor={colorIdx === 0}
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-4 text-xs text-[#5C5852] border border-[#E6E2DA] bg-white p-4">
+          <div className="grid grid-cols-3 gap-4 text-xs text-[var(--text-secondary)] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4">
             <div>
-              <span className="block text-[10px] tracking-[0.14em] uppercase text-[#141413] font-semibold">
+              <span className="block text-[10px] tracking-[0.14em] uppercase text-[var(--text-primary)] font-semibold">
                 Textile
               </span>
               <span className="mt-1 block">{product.fabric}</span>
             </div>
             <div>
-              <span className="block text-[10px] tracking-[0.14em] uppercase text-[#141413] font-semibold">
+              <span className="block text-[10px] tracking-[0.14em] uppercase text-[var(--text-primary)] font-semibold">
                 Provenance
               </span>
               <span className="mt-1 block">{product.origin}</span>
             </div>
             <div>
-              <span className="block text-[10px] tracking-[0.14em] uppercase text-[#141413] font-semibold">
+              <span className="block text-[10px] tracking-[0.14em] uppercase text-[var(--text-primary)] font-semibold">
                 Silhouette Fit
               </span>
               <span className="mt-1 block">{product.fit}</span>
@@ -107,12 +116,12 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
         </div>
 
         {/* Right: Sticky Purchase Details */}
-        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6 bg-white border border-[#E6E2DA] p-6 sm:p-8">
+        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-6 bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-xs tracking-[0.14em] uppercase text-[#6B1D2F]">
+            <div className="flex flex-wrap items-center gap-2 text-xs tracking-[0.14em] uppercase text-[var(--accent-cognac)] font-medium">
               <span>{product.department}</span>
               <span aria-hidden="true">·</span>
-              <span>{product.category}</span>
+              <span>{product.niche}</span>
               {product.badge && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -120,24 +129,24 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
                 </>
               )}
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#141413] leading-tight">
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[var(--text-primary)] leading-tight">
               {product.name}
             </h1>
-            <p className="text-sm text-[#5C5852]">{product.subtitle}</p>
+            <p className="text-sm text-[var(--text-secondary)]">{product.subtitle}</p>
           </div>
 
-          <div className="flex items-baseline justify-between pb-5 border-b border-[#E6E2DA]">
+          <div className="flex items-baseline justify-between pb-5 border-b border-[var(--border-hairline)]">
             <div className="flex items-baseline gap-3">
-              <span className="font-mono-tabular text-2xl font-semibold text-[#141413]">
+              <span className="font-mono-tabular text-2xl font-semibold text-[var(--text-primary)]">
                 {formatINR(product.price)}
               </span>
               {product.compareAtPrice && (
-                <span className="font-mono-tabular text-sm text-[#5C5852] line-through">
+                <span className="font-mono-tabular text-sm text-[var(--text-secondary)] line-through">
                   {formatINR(product.compareAtPrice)}
                 </span>
               )}
             </div>
-            <span className="font-mono-tabular text-xs text-[#5C5852]">
+            <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
               ★ {product.rating.toFixed(1)} ({product.reviewCount} reviews)
             </span>
           </div>
@@ -145,10 +154,10 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           {/* Interactive Color Switcher */}
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="tracking-[0.14em] uppercase font-semibold text-[#141413]">
+              <span className="tracking-[0.14em] uppercase font-semibold text-[var(--text-primary)]">
                 Colourway
               </span>
-              <span className="text-[#5C5852] font-medium">{activeColor.name}</span>
+              <span className="text-[var(--text-secondary)] font-medium">{activeColor.name}</span>
             </div>
             <div className="flex flex-wrap gap-3">
               {product.colors.map((variant, idx) => {
@@ -160,14 +169,14 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
                     onClick={() => setColorIdx(idx)}
                     aria-label={`Choose colour ${variant.name}`}
                     aria-pressed={selected}
-                    className={`flex items-center gap-2.5 px-3 py-2 border text-xs transition-all ${
+                    className={`flex items-center gap-2.5 px-3 py-2 border text-xs transition-colors ${
                       selected
-                        ? 'border-[#6B1D2F] bg-[#FAF9F6] ring-1 ring-[#6B1D2F]'
-                        : 'border-[#E6E2DA] bg-white hover:border-[#141413]'
+                        ? 'border-[var(--accent-cognac)] bg-[var(--bg-surface)] text-[var(--text-primary)] ring-1 ring-[var(--accent-cognac)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--text-primary)]'
                     }`}
                   >
                     <span
-                      className="w-4 h-4 rounded-full border border-[#141413]/25 shrink-0"
+                      className="w-4 h-4 rounded-full border border-[#161210]/30 shrink-0"
                       style={{ backgroundColor: variant.hex }}
                     />
                     <span className="whitespace-nowrap">{variant.name}</span>
@@ -180,13 +189,13 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           {/* Size Selector */}
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="tracking-[0.14em] uppercase font-semibold text-[#141413]">
+              <span className="tracking-[0.14em] uppercase font-semibold text-[var(--text-primary)]">
                 Select Size
               </span>
               <button
                 type="button"
                 onClick={() => navigate('/size-guide')}
-                className="underline text-[#5C5852] hover:text-[#141413]"
+                className="underline text-[var(--text-secondary)] hover:text-[var(--accent-cognac)]"
               >
                 Size Guide
               </button>
@@ -201,8 +210,8 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
                     onClick={() => setSelectedSize(sz)}
                     className={`py-2.5 text-xs font-mono-tabular border transition-colors ${
                       active
-                        ? 'bg-[#141413] text-[#FAF9F6] border-[#141413]'
-                        : 'bg-white text-[#141413] border-[#E6E2DA] hover:border-[#141413]'
+                        ? 'bg-[var(--bg-inverted)] text-[var(--text-inverted)] border-[var(--bg-inverted)]'
+                        : 'bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--text-primary)]'
                     }`}
                   >
                     {sz}
@@ -217,7 +226,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
             <button
               type="button"
               onClick={handleAdd}
-              className="flex-1 py-4 bg-[#6B1D2F] text-[#FAF9F6] hover:bg-[#141413] transition-colors text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2"
+              className="flex-1 py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2"
             >
               {addedFeedback ? (
                 <>
@@ -238,8 +247,8 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
               aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
               className={`w-14 flex items-center justify-center border transition-colors ${
                 wishlisted
-                  ? 'bg-[#141413] text-[#FAF9F6] border-[#141413]'
-                  : 'bg-white text-[#141413] border-[#E6E2DA] hover:border-[#141413]'
+                  ? 'bg-[var(--bg-inverted)] text-[var(--text-inverted)] border-[var(--bg-inverted)]'
+                  : 'bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--text-primary)]'
               }`}
             >
               <Heart className="w-4 h-4" fill={wishlisted ? 'currentColor' : 'none'} />
@@ -247,12 +256,14 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           </div>
 
           {/* Description & Atelier Details */}
-          <div className="pt-4 border-t border-[#E6E2DA] space-y-4">
-            <p className="text-sm text-[#5C5852] leading-relaxed">{product.description}</p>
-            <ul className="space-y-2 text-xs text-[#141413]">
+          <div className="pt-4 border-t border-[var(--border-hairline)] space-y-4">
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              {product.description}
+            </p>
+            <ul className="space-y-2 text-xs text-[var(--text-primary)]">
               {product.details.map((detail) => (
                 <li key={detail} className="flex items-start gap-2">
-                  <span className="text-[#6B1D2F] mt-0.5">·</span>
+                  <span className="text-[var(--accent-cognac)] mt-0.5">·</span>
                   <span>{detail}</span>
                 </li>
               ))}
@@ -260,22 +271,22 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           </div>
 
           {/* Trust Row */}
-          <div className="pt-4 border-t border-[#E6E2DA] grid grid-cols-2 gap-3 text-xs text-[#5C5852]">
+          <div className="pt-4 border-t border-[var(--border-hairline)] grid grid-cols-2 gap-3 text-xs text-[var(--text-secondary)]">
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[#141413]" />
+              <Truck className="w-4 h-4 text-[var(--accent-cognac)]" />
               <span>Free courier above ₹5,000</span>
             </div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#141413]" />
-              <span>UPI, Card & COD verified</span>
+              <ShieldCheck className="w-4 h-4 text-[var(--accent-cognac)]" />
+              <span>UPI, Card &amp; COD verified</span>
             </div>
           </div>
         </div>
       </div>
 
       {/* Related Pieces */}
-      <section className="mt-20 pt-12 border-t border-[#E6E2DA]">
-        <h2 className="font-display text-3xl font-medium text-[#141413] mb-8">
+      <section className="mt-20 pt-12 border-t border-[var(--border-hairline)]">
+        <h2 className="font-display text-3xl font-medium text-[var(--text-primary)] mb-8">
           Complementary Silhouettes
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

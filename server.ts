@@ -54,6 +54,7 @@ async function createServer() {
       search: typeof q.search === 'string' ? q.search : '',
       department: typeof q.department === 'string' ? (q.department as any) : 'all',
       category: typeof q.category === 'string' ? (q.category as any) : 'all',
+      niche: typeof q.niche === 'string' ? q.niche : 'all',
       styleEdit: typeof q.styleEdit === 'string' ? (q.styleEdit as any) : 'all',
       sortBy: typeof q.sortBy === 'string' ? (q.sortBy as any) : 'featured',
     });

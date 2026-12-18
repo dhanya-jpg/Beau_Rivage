@@ -7,22 +7,64 @@
 }
 
 @layer base {
-  :root {
-    --bg-canvas: #FAF9F6;
-    --bg-surface: #F2EFE9;
-    --bg-card: #FFFFFF;
-    --text-primary: #141413;
-    --text-secondary: #5C5852;
-    --accent-primary: #6B1D2F;
-    --accent-gold: #B08D57;
-    --border-hairline: #E6E2DA;
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg-canvas: #F5EFE6;
+    --bg-surface: #ECE3D5;
+    --bg-card: #FBF8F3;
+    --bg-espresso: #161210;
+    --bg-espresso-elevated: #1E1815;
+    --bg-inverted: #161210;
+    --text-inverted: #FBF8F3;
+    --text-primary: #1A1512;
+    --text-secondary: #62564C;
+    --accent-cognac: #B84A24;
+    --accent-cognac-hover: #9E3C1A;
+    --accent-gold: #C69D58;
+    --border-hairline: #DDD2C3;
+    --header-bg: #161210;
+    --header-scrolled-bg: #100D0B;
+    --header-text: #FBF8F3;
+    --header-muted: #D8CEC0;
+    --header-border: #2E2621;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-canvas: #120E0C;
+    --bg-surface: #1C1612;
+    --bg-card: #221B17;
+    --bg-espresso: #0B0807;
+    --bg-espresso-elevated: #16110E;
+    --bg-inverted: #F4ECE1;
+    --text-inverted: #161210;
+    --text-primary: #F4ECE1;
+    --text-secondary: #B8AB98;
+    --accent-cognac: #D15B32;
+    --accent-cognac-hover: #B84A24;
+    --accent-gold: #D4AD6A;
+    --border-hairline: #342A23;
+    --header-bg: #0D0A08;
+    --header-scrolled-bg: #1C1511;
+    --header-text: #F4ECE1;
+    --header-muted: #C8BBA8;
+    --header-border: #342A23;
   }
 
   html {
-    scroll-behavior: smooth;
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    overflow-x: clip;
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+    border-color: var(--border-hairline);
   }
 
   @media (pointer: fine) {
@@ -33,9 +75,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
     html.br-custom-cursor-active,
     html.br-custom-cursor-active * {
       cursor: auto !important;
@@ -56,40 +95,142 @@
   text-wrap: balance;
 }
 
-/* Subtle editorial scroll reveal & parallax utilities */
-@keyframes brFadeUp {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+/* Scroll-reactive top header (mutated via [data-scrolled] for 120fps zero-re-render performance) */
+.br-header {
+  background-color: var(--header-bg);
+  color: var(--header-text);
+  border-bottom: 1px solid var(--header-border);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-.br-reveal {
-  animation: brFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+.br-header-ribbon {
+  max-height: 36px;
+  opacity: 1;
+  overflow: hidden;
+  transition: max-height 0.24s ease, opacity 0.2s ease, padding 0.24s ease;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .br-reveal {
-    animation: none;
-  }
+.br-header-bar {
+  height: 68px;
+  transition: height 0.24s ease;
 }
 
-/* Editorial 3D tilt depth frame (non-WebGL CSS perspective for lookbook & cards) */
-.br-perspective-stage {
-  perspective: 1200px;
+.br-header-scroll-badge {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.br-tilt-card {
-  transform-style: preserve-3d;
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+.br-header[data-scrolled="true"] {
+  background-color: var(--header-scrolled-bg);
+  border-bottom-color: rgba(198, 157, 88, 0.55);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
 }
 
-@media (hover: hover) {
-  .br-tilt-card:hover {
-    transform: translate3d(0, -3px, 0) rotateX(1.2deg) rotateY(-1.2deg);
-  }
+.br-header[data-scrolled="true"] .br-header-ribbon {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
+}
+
+.br-header[data-scrolled="true"] .br-header-bar {
+  height: 54px;
+}
+
+.br-header[data-scrolled="true"] .br-header-scroll-badge {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Zero-re-render Custom Cursor states driven purely by [data-mode] CSS */
+.br-cursor-root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+
+.br-cursor-root[data-visible="true"] {
+  opacity: 1;
+}
+
+.br-cursor-ring {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(184, 74, 36, 0.9);
+  background: rgba(22, 18, 16, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  transition: width 0.16s ease-out, height 0.16s ease-out, background-color 0.16s ease-out, border-color 0.16s ease-out;
+}
+
+html[data-theme="dark"] .br-cursor-ring {
+  border-color: rgba(212, 173, 106, 0.9);
+  background: rgba(244, 236, 225, 0.1);
+}
+
+.br-cursor-root[data-mode="pointer"] .br-cursor-ring {
+  width: 36px;
+  height: 36px;
+  border-width: 2px;
+  border-color: var(--accent-cognac);
+  background: rgba(184, 74, 36, 0.18);
+}
+
+.br-cursor-root[data-mode="view"] .br-cursor-ring {
+  width: 56px;
+  height: 56px;
+  border-color: var(--accent-gold);
+  background: rgba(22, 18, 16, 0.88);
+  color: #FBF8F3;
+}
+
+.br-cursor-root[data-mode="scroll-down"] .br-cursor-ring,
+.br-cursor-root[data-mode="scroll-up"] .br-cursor-ring {
+  width: 40px;
+  height: 40px;
+  border-color: var(--accent-gold);
+  background: var(--accent-cognac);
+  color: #FBF8F3;
+}
+
+.br-cursor-dot,
+.br-cursor-label,
+.br-cursor-arrow-down,
+.br-cursor-arrow-up {
+  display: none;
+}
+
+.br-cursor-root[data-mode="default"] .br-cursor-dot,
+.br-cursor-root[data-mode="pointer"] .br-cursor-dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--accent-cognac);
+}
+
+.br-cursor-root[data-mode="view"] .br-cursor-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.br-cursor-root[data-mode="scroll-down"] .br-cursor-arrow-down {
+  display: block;
+}
+
+.br-cursor-root[data-mode="scroll-up"] .br-cursor-arrow-up {
+  display: block;
 }

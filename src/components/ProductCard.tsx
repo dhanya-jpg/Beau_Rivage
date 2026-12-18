@@ -33,28 +33,30 @@ export function ProductCard({ product }: ProductCardProps) {
   };
 
   return (
-    <article className="group flex flex-col bg-white border border-[#E6E2DA] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_30px_rgba(20,20,19,0.06)]">
+    <article className="group flex flex-col bg-[var(--bg-card)] border border-[var(--border-hairline)] transition-colors duration-200 hover:border-[var(--accent-cognac)]">
       {/* Studio Garment Visual */}
       <div
         data-cursor="view"
-        className="relative aspect-[3/4] w-full overflow-hidden bg-[#F2EFE9]"
+        className="relative aspect-[3/4] w-full overflow-hidden bg-[var(--bg-surface)]"
       >
         <button
           type="button"
           onClick={handleOpenProduct}
           aria-label={`View ${product.name}`}
-          className="w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-[#6B1D2F]"
+          className="w-full h-full block text-left focus-visible:outline-2 focus-visible:outline-[var(--accent-cognac)]"
         >
           <GarmentStudioPlate
+            imageUrl={product.imageUrl}
             silhouette={product.silhouette}
             color={activeColor}
             productName={product.name}
+            isDefaultColor={selectedColorIdx === 0}
           />
         </button>
 
-        {/* Quiet 1-line unboxed kicker if highlighted */}
+        {/* Quiet 1-line kicker */}
         {product.badge && (
-          <span className="pointer-events-none absolute top-3 left-3 text-[10px] tracking-[0.16em] uppercase font-medium text-[#6B1D2F] bg-[#FAF9F6]/90 px-2 py-1">
+          <span className="pointer-events-none absolute top-3 left-3 text-[10px] tracking-[0.16em] uppercase font-semibold text-[#FBF8F3] bg-[#161210]/85 px-2.5 py-1 border border-[#C69D58]/40">
             {product.badge}
           </span>
         )}
@@ -66,8 +68,8 @@ export function ProductCard({ product }: ProductCardProps) {
           aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
           className={`absolute top-2.5 right-2.5 w-9 h-9 flex items-center justify-center border transition-colors ${
             wishlisted
-              ? 'bg-[#6B1D2F] text-[#FAF9F6] border-[#6B1D2F]'
-              : 'bg-[#FAF9F6]/90 text-[#141413] border-[#E6E2DA] hover:border-[#141413]'
+              ? 'bg-[var(--accent-cognac)] text-[#FBF8F3] border-[var(--accent-cognac)]'
+              : 'bg-[var(--bg-card)]/95 text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--accent-gold)]'
           }`}
         >
           <Heart className="w-4 h-4" fill={wishlisted ? 'currentColor' : 'none'} />
@@ -78,7 +80,7 @@ export function ProductCard({ product }: ProductCardProps) {
           type="button"
           onClick={handleQuickAdd}
           aria-label={`Quick add ${product.name} in ${activeColor.name}`}
-          className="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 bg-[#141413] text-[#FAF9F6] hover:bg-[#6B1D2F] px-3 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase flex items-center gap-1.5"
+          className="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 bg-[#161210] text-[#FBF8F3] hover:bg-[var(--accent-cognac)] px-3 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase flex items-center gap-1.5"
         >
           <ShoppingBag className="w-3.5 h-3.5" />
           <span>Quick Add</span>
@@ -88,17 +90,17 @@ export function ProductCard({ product }: ProductCardProps) {
       {/* Card Body */}
       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div className="space-y-1.5">
-          {/* Unboxed metadata with dot separator */}
-          <div className="flex items-center gap-1.5 text-[11px] tracking-[0.06em] uppercase text-[#5C5852]">
-            <span>{product.category}</span>
+          {/* Unboxed niche + fabric metadata */}
+          <div className="flex items-center gap-1.5 text-[11px] tracking-[0.06em] uppercase text-[var(--text-secondary)]">
+            <span className="truncate">{product.niche}</span>
             <span aria-hidden="true">·</span>
-            <span>{product.fabric}</span>
+            <span className="truncate">{product.fabric}</span>
           </div>
 
           <button
             type="button"
             onClick={handleOpenProduct}
-            className="text-left block w-full font-medium text-[15px] leading-snug text-[#141413] hover:text-[#6B1D2F] transition-colors line-clamp-1"
+            className="text-left block w-full font-medium text-[15px] leading-snug text-[var(--text-primary)] hover:text-[var(--accent-cognac)] transition-colors line-clamp-1"
           >
             {product.name}
           </button>
@@ -120,30 +122,30 @@ export function ProductCard({ product }: ProductCardProps) {
                   aria-pressed={isSelected}
                   className={`w-5 h-5 rounded-full border transition-transform ${
                     isSelected
-                      ? 'ring-2 ring-[#6B1D2F] ring-offset-2 ring-offset-white scale-110 border-[#141413]/30'
-                      : 'border-[#141413]/25 hover:scale-105'
+                      ? 'ring-2 ring-[var(--accent-cognac)] ring-offset-2 ring-offset-[var(--bg-card)] scale-110 border-[var(--text-primary)]/50'
+                      : 'border-[var(--text-primary)]/25 hover:scale-105'
                   }`}
                   style={{ backgroundColor: variant.hex }}
                 />
               );
             })}
-            <span className="text-[11px] text-[#5C5852] truncate ml-1">{activeColor.name}</span>
+            <span className="text-[11px] text-[var(--text-secondary)] truncate ml-1">{activeColor.name}</span>
           </div>
         </div>
 
         {/* Price Row */}
-        <div className="pt-2 border-t border-[#E6E2DA]/70 flex items-baseline justify-between">
+        <div className="pt-2 border-t border-[var(--border-hairline)] flex items-baseline justify-between">
           <div className="flex items-baseline gap-2">
-            <span className="font-mono-tabular text-[15px] font-medium text-[#141413]">
+            <span className="font-mono-tabular text-[15px] font-semibold text-[var(--text-primary)]">
               {formatINR(product.price)}
             </span>
             {product.compareAtPrice && (
-              <span className="font-mono-tabular text-xs text-[#5C5852] line-through">
+              <span className="font-mono-tabular text-xs text-[var(--text-secondary)] line-through">
                 {formatINR(product.compareAtPrice)}
               </span>
             )}
           </div>
-          <span className="text-[11px] text-[#5C5852] font-mono-tabular">
+          <span className="text-[11px] text-[var(--text-secondary)] font-mono-tabular">
             ★ {product.rating.toFixed(1)}
           </span>
         </div>

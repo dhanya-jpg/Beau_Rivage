@@ -50,7 +50,10 @@ interface UserProfileData {
 
 interface StoreContextValue {
   currentPath: string;
+  currentSearch: string;
   navigate: (to: string) => void;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
   user: User | null;
   authReady: boolean;
   profile: UserProfileData | null;
@@ -83,6 +86,7 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const GUEST_BAG_KEY = 'br_guest_bag_v1';
 const GUEST_WISHLIST_KEY = 'br_guest_wishlist_v1';
 const GUEST_ORDERS_KEY = 'br_guest_orders_v1';
+const THEME_KEY = 'br_theme';
 
 function readLocalJson<T>(key: string, fallback: T): T {
   try {
@@ -99,6 +103,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const path = window.location.pathname || '/';
     return path;
   });
+  const [currentSearch, setCurrentSearch] = useState<string>(() => window.location.search || '');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore
+    }
+    return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<UserProfileData | null>(null);
@@ -128,6 +155,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPath(window.location.pathname || '/');
+      setCurrentSearch(window.location.search || '');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -138,8 +166,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (normalized !== window.location.pathname + window.location.search) {
       window.history.pushState({}, '', normalized);
     }
-    const cleanPathname = normalized.split('?')[0] || '/';
+    const qIdx = normalized.indexOf('?');
+    const cleanPathname = (qIdx >= 0 ? normalized.slice(0, qIdx) : normalized) || '/';
+    const searchPart = qIdx >= 0 ? normalized.slice(qIdx) : '';
     setCurrentPath(cleanPathname);
+    setCurrentSearch(searchPart);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
@@ -219,6 +250,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           name: data.name,
           category: data.category,
           silhouette: product?.silhouette || 'blazer',
+          imageUrl: product?.imageUrl,
           colorName: data.colorName,
           colorHex: data.colorHex,
           secondaryHex: matchedColor?.secondaryHex || data.colorHex,
@@ -320,6 +352,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         name: product.name,
         category: product.category,
         silhouette: product.silhouette,
+        imageUrl: product.imageUrl,
         colorName: color.name,
         colorHex: color.hex,
         secondaryHex: color.secondaryHex,
@@ -584,7 +617,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <StoreContext.Provider
       value={{
         currentPath,
+        currentSearch,
         navigate,
+        theme,
+        toggleTheme,
         user,
         authReady,
         profile,

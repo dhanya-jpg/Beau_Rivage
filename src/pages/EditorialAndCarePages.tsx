@@ -17,20 +17,20 @@ export function AboutPage() {
   const { navigate } = useStore();
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-16">
-      <section className="grid grid-cols-1 lg:grid-cols-12 border border-[#E6E2DA] bg-white items-stretch">
+      <section className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--header-border)] bg-[var(--bg-espresso)] text-[#FBF8F3] items-stretch">
         <div className="lg:col-span-6 p-8 sm:p-14 flex flex-col justify-center space-y-5">
-          <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Maison Beau Rivage</p>
+          <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">Maison Beau Rivage</p>
           <h1 className="font-display text-4xl sm:text-5xl font-medium leading-tight">
             Quiet tailoring without traditional luxury inflation.
           </h1>
-          <p className="text-sm text-[#5C5852] leading-relaxed">
+          <p className="text-sm text-[#D8CEC0] leading-relaxed">
             Beau Rivage unites European textile provenance with Indian artisanal finishing. Every garment—from 22-momme mulberry silk dresses to hand-lasted Tuscan loafers—is engineered to remain strictly between ₹3,000 and ₹10,000.
           </p>
           <div>
             <button
               type="button"
               onClick={() => navigate('/craftsmanship')}
-              className="px-6 py-3 bg-[#141413] text-[#FAF9F6] text-xs font-medium tracking-[0.14em] uppercase hover:bg-[#6B1D2F] transition-colors"
+              className="px-6 py-3 bg-[var(--accent-cognac)] text-[#FBF8F3] text-xs font-medium tracking-[0.14em] uppercase hover:bg-[var(--accent-cognac-hover)] transition-colors"
             >
               Read Textile Provenance
             </button>
@@ -61,9 +61,14 @@ export function AboutPage() {
             body: 'Direct-to-atelier distribution eliminates six-fold retail markups, keeping every piece accessible from ₹3k to ₹10k.',
           },
         ].map((pillar) => (
-          <div key={pillar.title} className="bg-white border border-[#E6E2DA] p-8 space-y-3">
-            <h2 className="font-display text-2xl font-medium">{pillar.title}</h2>
-            <p className="text-sm text-[#5C5852] leading-relaxed">{pillar.body}</p>
+          <div
+            key={pillar.title}
+            className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 space-y-3"
+          >
+            <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+              {pillar.title}
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{pillar.body}</p>
           </div>
         ))}
       </section>
@@ -74,28 +79,51 @@ export function AboutPage() {
 export function CraftsmanshipPage() {
   const { navigate } = useStore();
   const mills = [
-    { name: 'Biella, Italy', material: 'High-Twist Merino & Hopsack', detail: 'Crease-resistant suiting and double-faced coats.' },
-    { name: 'Flanders & Normandy', material: 'Long-Staple Belgian Flax', detail: 'Enzyme-washed breathable coastal linen.' },
-    { name: 'Como & Lyon', material: '22-Momme Mulberry Silk', detail: 'Bias-cut dresses and hand-rolled carré foulards.' },
-    { name: 'Okayama, Japan', material: '13.5oz Shuttle-Loom Denim', detail: 'Vintage loom selvedge twill with oxidized rivets.' },
+    {
+      name: 'Biella, Italy',
+      material: 'High-Twist Merino & Hopsack',
+      detail: 'Crease-resistant suiting and double-faced coats.',
+    },
+    {
+      name: 'Flanders & Normandy',
+      material: 'Long-Staple Belgian Flax',
+      detail: 'Enzyme-washed breathable coastal linen.',
+    },
+    {
+      name: 'Como & Lyon',
+      material: '22-Momme Mulberry Silk',
+      detail: 'Bias-cut dresses and hand-rolled carré foulards.',
+    },
+    {
+      name: 'Okayama, Japan',
+      material: '13.5oz Shuttle-Loom Denim',
+      detail: 'Vintage loom selvedge twill with oxidized rivets.',
+    },
   ];
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-12">
-      <div className="space-y-3 max-w-2xl">
-        <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Mills & Provenance</p>
-        <h1 className="font-display text-4xl sm:text-5xl font-medium">Textiles & Craftsmanship</h1>
-        <p className="text-sm text-[#5C5852] leading-relaxed">
+      <div className="bg-[var(--bg-espresso)] text-[#FBF8F3] border border-[var(--header-border)] p-8 sm:p-10 space-y-3">
+        <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">Mills &amp; Provenance</p>
+        <h1 className="font-display text-4xl sm:text-5xl font-medium">Textiles &amp; Craftsmanship</h1>
+        <p className="text-sm text-[#D8CEC0] leading-relaxed max-w-2xl">
           Every Beau Rivage garment carries traceable mill origins and single-needle finishing standards.
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {mills.map((mill) => (
-          <div key={mill.name} className="bg-white border border-[#E6E2DA] p-8 space-y-2">
-            <p className="text-xs tracking-[0.16em] uppercase text-[#6B1D2F]">{mill.name}</p>
-            <h2 className="font-display text-2xl font-medium">{mill.material}</h2>
-            <p className="text-sm text-[#5C5852]">{mill.detail}</p>
+          <div
+            key={mill.name}
+            className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 space-y-2"
+          >
+            <p className="text-xs tracking-[0.16em] uppercase text-[var(--accent-cognac)]">
+              {mill.name}
+            </p>
+            <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+              {mill.material}
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)]">{mill.detail}</p>
           </div>
         ))}
       </div>
@@ -104,7 +132,7 @@ export function CraftsmanshipPage() {
         <button
           type="button"
           onClick={() => navigate('/shop')}
-          className="px-6 py-3 bg-[#141413] text-[#FAF9F6] text-xs font-medium tracking-[0.14em] uppercase"
+          className="px-6 py-3 bg-[var(--bg-inverted)] text-[var(--text-inverted)] text-xs font-medium tracking-[0.14em] uppercase hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors"
         >
           Shop By Fabric
         </button>
@@ -116,29 +144,45 @@ export function CraftsmanshipPage() {
 export function LookbookPage() {
   const { navigate } = useStore();
   const plates = [
-    { title: 'Plate I — Riviera Colonnade', route: '/edit/riviera-linen', img: EDITORIAL_IMAGES.hero },
-    { title: 'Plate II — Biella Overcoat Study', route: '/edit/monochrome-atelier', img: EDITORIAL_IMAGES.menswear },
-    { title: 'Plate III — Cashmere & Flax Table', route: '/edit/quiet-luxury', img: EDITORIAL_IMAGES.knitwear },
-    { title: 'Plate IV — Tuscan Last & Saddlery', route: '/footwear', img: EDITORIAL_IMAGES.footwear },
+    {
+      title: 'Plate I — Riviera Colonnade',
+      route: '/edit/riviera-linen',
+      img: EDITORIAL_IMAGES.hero,
+    },
+    {
+      title: 'Plate II — Biella Overcoat Study',
+      route: '/edit/monochrome-atelier',
+      img: EDITORIAL_IMAGES.menswear,
+    },
+    {
+      title: 'Plate III — Cashmere & Flax Table',
+      route: '/edit/quiet-luxury',
+      img: EDITORIAL_IMAGES.knitwear,
+    },
+    {
+      title: 'Plate IV — Tuscan Last & Saddlery',
+      route: '/footwear',
+      img: EDITORIAL_IMAGES.footwear,
+    },
   ];
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-10">
-      <div className="space-y-2">
-        <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Campaign Archive</p>
+      <div className="bg-[var(--bg-espresso)] text-[#FBF8F3] border border-[var(--header-border)] p-8 sm:p-10 space-y-2">
+        <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">Campaign Archive</p>
         <h1 className="font-display text-4xl sm:text-5xl font-medium">2026 Editorial Lookbook</h1>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 br-perspective-stage">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         {plates.map((plate) => (
           <button
             key={plate.title}
             type="button"
             data-cursor="view"
             onClick={() => navigate(plate.route)}
-            className="group text-left bg-white border border-[#E6E2DA] overflow-hidden br-tilt-card"
+            className="group text-left bg-[var(--bg-card)] border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)]/60 overflow-hidden transition-colors"
           >
-            <div className="aspect-[16/10] w-full overflow-hidden bg-[#F2EFE9]">
+            <div className="aspect-[16/10] w-full overflow-hidden bg-[var(--bg-surface)]">
               <img
                 src={plate.img}
                 alt={plate.title}
@@ -146,9 +190,9 @@ export function LookbookPage() {
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
             </div>
-            <div className="p-5 flex items-center justify-between">
+            <div className="p-5 flex items-center justify-between text-[var(--text-primary)]">
               <span className="font-display text-2xl font-medium">{plate.title}</span>
-              <ArrowRight className="w-4 h-4 text-[#6B1D2F]" />
+              <ArrowRight className="w-4 h-4 text-[var(--accent-cognac)]" />
             </div>
           </button>
         ))}
@@ -161,14 +205,18 @@ export function SizeGuidePage() {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-8">
       <div className="space-y-2">
-        <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Client Care</p>
-        <h1 className="font-display text-4xl font-medium">Precision Fit & Size Guide</h1>
-        <p className="text-sm text-[#5C5852]">Measurements are garment-body equivalents in centimetres.</p>
+        <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Client Care</p>
+        <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
+          Precision Fit &amp; Size Guide
+        </h1>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Measurements are garment-body equivalents in centimetres.
+        </p>
       </div>
 
-      <div className="bg-white border border-[#E6E2DA] overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-[#F2EFE9] text-xs uppercase tracking-[0.12em]">
+      <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] overflow-x-auto">
+        <table className="w-full text-sm text-left text-[var(--text-primary)]">
+          <thead className="bg-[var(--bg-surface)] text-xs uppercase tracking-[0.12em]">
             <tr>
               <th className="p-4">Size</th>
               <th className="p-4">Chest (cm)</th>
@@ -177,7 +225,7 @@ export function SizeGuidePage() {
               <th className="p-4">Shoulder (cm)</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E6E2DA] font-mono-tabular">
+          <tbody className="divide-y divide-[var(--border-hairline)] font-mono-tabular">
             {[
               ['XS', '84–88', '66–70', '90–94', '42'],
               ['S', '89–94', '71–76', '95–99', '44'],
@@ -203,12 +251,20 @@ export function SizeGuidePage() {
 export function ShippingReturnsPage() {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-6">
-      <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Client Care</p>
-      <h1 className="font-display text-4xl font-medium">Shipping & Concierge Returns</h1>
-      <div className="bg-white border border-[#E6E2DA] p-8 space-y-4 text-sm text-[#5C5852] leading-relaxed">
-        <p><strong className="text-[#141413]">Complimentary Delivery:</strong> All orders above ₹5,000 qualify for complimentary insured express courier across India (2–4 business days).</p>
-        <p><strong className="text-[#141413]">Cash on Delivery:</strong> Available across 18,000+ PIN codes with phone verification at checkout.</p>
-        <p><strong className="text-[#141413]">14-Day Returns & Exchanges:</strong> Request a complimentary pickup from your Orders page within 14 days of delivery with original garment tags intact.</p>
+      <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Client Care</p>
+      <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
+        Shipping &amp; Concierge Returns
+      </h1>
+      <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 space-y-4 text-sm text-[var(--text-secondary)] leading-relaxed">
+        <p>
+          <strong className="text-[var(--text-primary)]">Complimentary Delivery:</strong> All orders above ₹5,000 qualify for complimentary insured express courier across India (2–4 business days).
+        </p>
+        <p>
+          <strong className="text-[var(--text-primary)]">Cash on Delivery:</strong> Available across 18,000+ PIN codes with phone verification at checkout.
+        </p>
+        <p>
+          <strong className="text-[var(--text-primary)]">14-Day Returns &amp; Exchanges:</strong> Request a complimentary pickup from your Orders page within 14 days of delivery with original garment tags intact.
+        </p>
       </div>
     </main>
   );
@@ -237,14 +293,19 @@ export function FaqPage() {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-8">
       <div>
-        <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Client Care</p>
-        <h1 className="font-display text-4xl font-medium">Frequently Asked Questions</h1>
+        <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Client Care</p>
+        <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
+          Frequently Asked Questions
+        </h1>
       </div>
       <div className="space-y-4">
         {faqs.map((item) => (
-          <div key={item.q} className="bg-white border border-[#E6E2DA] p-6 space-y-2">
-            <h2 className="font-medium text-base text-[#141413]">{item.q}</h2>
-            <p className="text-sm text-[#5C5852] leading-relaxed">{item.a}</p>
+          <div
+            key={item.q}
+            className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-2"
+          >
+            <h2 className="font-medium text-base text-[var(--text-primary)]">{item.q}</h2>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{item.a}</p>
           </div>
         ))}
       </div>
@@ -266,24 +327,34 @@ export function ContactPage() {
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-8">
       <div>
-        <p className="text-xs tracking-[0.2em] uppercase text-[#6B1D2F]">Atelier Concierge</p>
-        <h1 className="font-display text-4xl font-medium">Private Appointments & Care</h1>
+        <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Atelier Concierge</p>
+        <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
+          Private Appointments &amp; Care
+        </h1>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="bg-white border border-[#E6E2DA] p-6 space-y-4 text-sm">
-          <h2 className="font-display text-2xl font-medium">Flagship Salons</h2>
-          <p className="text-[#5C5852]">Mumbai — Kala Ghoda Heritage Precinct</p>
-          <p className="text-[#5C5852]">New Delhi — Mehrauli Design Mile</p>
-          <p className="text-[#5C5852]">Bengaluru — Lavelle Road Atelier</p>
-          <p className="text-xs text-[#5C5852] pt-2">concierge@beaurivage.atelier</p>
+        <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-4 text-sm">
+          <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+            Flagship Salons
+          </h2>
+          <p className="text-[var(--text-secondary)]">Mumbai — Kala Ghoda Heritage Precinct</p>
+          <p className="text-[var(--text-secondary)]">New Delhi — Mehrauli Design Mile</p>
+          <p className="text-[var(--text-secondary)]">Bengaluru — Lavelle Road Atelier</p>
+          <p className="text-xs text-[var(--text-secondary)] pt-2">concierge@beaurivage.atelier</p>
         </div>
 
-        <form onSubmit={handleSubmit} autoComplete="off" className="bg-white border border-[#E6E2DA] p-6 space-y-4">
-          <h2 className="font-display text-2xl font-medium">Send a Styling Inquiry</h2>
+        <form
+          onSubmit={handleSubmit}
+          autoComplete="off"
+          className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-4"
+        >
+          <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+            Send a Styling Inquiry
+          </h2>
           {sent ? (
-            <div className="p-4 bg-[#F2EFE9] text-sm flex items-center gap-2 text-[#141413]">
-              <Check className="w-4 h-4 text-[#6B1D2F]" />
+            <div className="p-4 bg-[var(--bg-surface)] text-sm flex items-center gap-2 text-[var(--text-primary)]">
+              <Check className="w-4 h-4 text-[var(--accent-cognac)]" />
               <span>Our atelier stylist will respond shortly.</span>
             </div>
           ) : (
@@ -293,11 +364,11 @@ export function ContactPage() {
                 value={msg}
                 onChange={(e) => setMsg(e.target.value)}
                 placeholder="Ask about sizing, fabric care, or private tailoring..."
-                className="w-full p-3 text-sm border border-[#E6E2DA]"
+                className="w-full p-3 text-sm border border-[var(--border-hairline)]"
               />
               <button
                 type="submit"
-                className="px-6 py-3 bg-[#141413] text-[#FAF9F6] text-xs font-medium tracking-[0.14em] uppercase"
+                className="px-6 py-3 bg-[var(--bg-inverted)] text-[var(--text-inverted)] hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors text-xs font-medium tracking-[0.14em] uppercase"
               >
                 Send Message
               </button>

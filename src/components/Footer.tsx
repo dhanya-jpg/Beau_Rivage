@@ -8,7 +8,7 @@ export function Footer() {
       <button
         type="button"
         onClick={() => navigate(path)}
-        className="text-sm text-[#5C5852] hover:text-[#141413] transition-colors text-left"
+        className="text-sm text-[#CFC4B4] hover:text-[#C69D58] transition-colors text-left"
       >
         {label}
       </button>
@@ -16,22 +16,22 @@ export function Footer() {
   );
 
   return (
-    <footer className="bg-[#F2EFE9] border-t border-[#E6E2DA] text-[#141413] mt-20">
+    <footer className="bg-[var(--bg-espresso)] border-t border-[var(--header-border)] text-[#FBF8F3] mt-20">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
           {/* Maison Intro */}
           <div className="lg:col-span-1 space-y-4">
-            <h2 className="font-display text-2xl font-semibold tracking-[0.12em] uppercase">
+            <h2 className="font-display text-2xl font-semibold tracking-[0.14em] uppercase text-[#FBF8F3]">
               Beau Rivage
             </h2>
-            <p className="text-sm text-[#5C5852] leading-relaxed">
-              Contemporary luxury menswear, womenswear, footwear, and leather goods crafted from European textiles—priced transparently from ₹3,000 to ₹10,000.
+            <p className="text-sm text-[#B8AB99] leading-relaxed">
+              Contemporary luxury menswear, womenswear, footwear, horology, and saddlery crafted from European textiles—priced transparently from ₹3,000 to ₹10,000.
             </p>
           </div>
 
           {/* Departments & Categories */}
           <div>
-            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#141413] mb-4">
+            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#C69D58] mb-4">
               Departments & Categories
             </h3>
             <ul className="space-y-2">
@@ -45,13 +45,14 @@ export function Footer() {
               {linkBtn('Cashmere & Knitwear', '/category/knitwear')}
               {linkBtn('Japanese Selvedge', '/category/denim')}
               {linkBtn('Silk Dresses & Skirts', '/category/dresses')}
-              {linkBtn('Poplin & Linen Shirts', '/category/shirts')}
+              {linkBtn('Maison Horology', '/category/watches')}
+              {linkBtn('Acetate Eyewear', '/category/eyewear')}
             </ul>
           </div>
 
           {/* Fashion Edits */}
           <div>
-            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#141413] mb-4">
+            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#C69D58] mb-4">
               Fashion Edits
             </h3>
             <ul className="space-y-2">
@@ -70,7 +71,7 @@ export function Footer() {
 
           {/* The Maison */}
           <div>
-            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#141413] mb-4">
+            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#C69D58] mb-4">
               The Maison
             </h3>
             <ul className="space-y-2">
@@ -84,7 +85,7 @@ export function Footer() {
 
           {/* Client Care & Account */}
           <div>
-            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#141413] mb-4">
+            <h3 className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#C69D58] mb-4">
               Client Care & Account
             </h3>
             <ul className="space-y-2">
@@ -100,7 +101,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-14 pt-8 border-t border-[#E6E2DA] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#5C5852]">
+        <div className="mt-14 pt-8 border-t border-[#2E2621] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#9D8F7F]">
           <p>© {new Date().getFullYear()} Beau Rivage Maison. All rights reserved.</p>
           <p>Mumbai · New Delhi · Bengaluru · Paris Atelier</p>
         </div>

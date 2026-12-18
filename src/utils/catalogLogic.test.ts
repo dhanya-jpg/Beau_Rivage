@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import { CATALOG } from '../data/catalog';
 import { ALL_STATIC_PATHS } from '../data/pages';
 import {
+  CATEGORY_LABELS_BY_DEPT,
   DEFAULT_FILTERS,
   buildBagItemId,
   calculateBagTotals,
   filterAndSortProducts,
+  getDepartmentNiches,
   validatePaymentInput,
 } from './catalogLogic';
 
 test('every product price is strictly between 3000 and 10000 INR and has >= 3 color variants', () => {
-  assert.ok(CATALOG.length >= 24, 'Expected at least 24 products in catalog');
+  assert.ok(CATALOG.length >= 36, `Expected at least 36 products, got ${CATALOG.length}`);
   for (const p of CATALOG) {
     assert.ok(
       p.price >= 3000 && p.price <= 10000,
@@ -21,14 +23,44 @@ test('every product price is strictly between 3000 and 10000 INR and has >= 3 co
       p.colors.length >= 3,
       `Product ${p.id} must have at least 3 working color variants`
     );
+    assert.ok(
+      p.imageUrl.startsWith('https://'),
+      `Product ${p.id} imageUrl must be a valid https URL`
+    );
+    assert.ok(
+      p.niche.trim().length > 2,
+      `Product ${p.id} must specify a fashion niche`
+    );
   }
+});
+
+test('every catalog product has a completely unique imageUrl (zero duplicated images)', () => {
+  const seen = new Set<string>();
+  for (const p of CATALOG) {
+    assert.ok(!seen.has(p.imageUrl), `Duplicate imageUrl detected on ${p.id}: ${p.imageUrl}`);
+    seen.add(p.imageUrl);
+  }
+  assert.equal(seen.size, CATALOG.length);
+});
+
+test('men and women have distinct department category lists and deep niches', () => {
+  const womenSlugs = CATEGORY_LABELS_BY_DEPT.women.map((c) => c.slug);
+  const menSlugs = CATEGORY_LABELS_BY_DEPT.men.map((c) => c.slug);
+  assert.ok(womenSlugs.includes('dresses'));
+  assert.ok(!menSlugs.includes('dresses'));
+  assert.notEqual(
+    JSON.stringify(CATEGORY_LABELS_BY_DEPT.women),
+    JSON.stringify(CATEGORY_LABELS_BY_DEPT.men)
+  );
+  assert.ok(getDepartmentNiches(CATALOG, 'men').length >= 4);
+  assert.ok(getDepartmentNiches(CATALOG, 'women').length >= 4);
 });
 
 test('page directory spans 30 to 40+ navigable routes', () => {
   const uniquePaths = new Set(ALL_STATIC_PATHS);
   assert.ok(
-    uniquePaths.size >= 34,
-    `Expected at least 34 unique static routes, got ${uniquePaths.size}`
+    uniquePaths.size >= 36,
+    `Expected at least 36 unique static routes, got ${uniquePaths.size}`
   );
 });
 
@@ -43,7 +75,7 @@ test('price-asc and price-desc sorting orders items accurately', () => {
   }
 });
 
-test('multi-facet filtering by styleEdit, color family, and search works', () => {
+test('multi-facet filtering by styleEdit, color family, niche, and search works', () => {
   const quiet = filterAndSortProducts(CATALOG, {
     ...DEFAULT_FILTERS,
     styleEdit: 'quiet-luxury',
@@ -53,6 +85,12 @@ test('multi-facet filtering by styleEdit, color family, and search works', () =>
   for (const p of quiet) {
     assert.ok(p.styleEdits.includes('quiet-luxury'));
   }
+
+  const tailoring = filterAndSortProducts(CATALOG, {
+    ...DEFAULT_FILTERS,
+    niche: 'Savile Tailoring',
+  });
+  assert.ok(tailoring.length >= 2);
 
   const linenSearch = filterAndSortProducts(CATALOG, {
     ...DEFAULT_FILTERS,

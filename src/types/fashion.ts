@@ -10,7 +10,9 @@ export type CategorySlug =
   | 'streetwear'
   | 'active'
   | 'footwear'
-  | 'bags';
+  | 'bags'
+  | 'watches'
+  | 'eyewear';
 
 export type StyleEditSlug =
   | 'quiet-luxury'
@@ -51,6 +53,7 @@ export interface Product {
   subtitle: string;
   department: Department;
   category: CategorySlug;
+  niche: string;
   styleEdits: StyleEditSlug[];
   price: number; // INR strictly between 3000 and 10000
   compareAtPrice?: number;
@@ -58,6 +61,7 @@ export interface Product {
   origin: string;
   fit: string;
   silhouette: GarmentSilhouette;
+  imageUrl: string;
   colors: ColorVariant[];
   sizes: string[];
   rating: number;
@@ -75,6 +79,7 @@ export interface CatalogFilterState {
   search: string;
   department: Department | 'all';
   category: CategorySlug | 'all';
+  niche: string | 'all';
   styleEdit: StyleEditSlug | 'all';
   color: string | 'all';
   size: string | 'all';
@@ -91,6 +96,7 @@ export interface BagLineItem {
   name: string;
   category: string;
   silhouette: GarmentSilhouette;
+  imageUrl?: string;
   colorName: string;
   colorHex: string;
   secondaryHex: string;

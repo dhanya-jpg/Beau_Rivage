@@ -1,5 +1,5 @@
 import { BagDrawer } from './components/BagDrawer';
-import { CustomCursor, ScrollProgressBar } from './components/CustomCursor';
+import { CustomCursor } from './components/CustomCursor';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -26,7 +26,7 @@ import { HomePage } from './pages/HomePage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 
 function RouteView() {
-  const { currentPath } = useStore();
+  const { currentPath, currentSearch } = useStore();
   const path = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
 
   if (path === '/') return <HomePage />;
@@ -37,7 +37,7 @@ function RouteView() {
     return <OrderDetailPage orderId={path.replace('/order/', '')} />;
   }
 
-  // Departments, Categories, Fashion Edits & Search (24 routes)
+  // Departments, Categories, Fashion Edits & Search
   if (
     path === '/shop' ||
     path === '/search' ||
@@ -48,7 +48,7 @@ function RouteView() {
     path.startsWith('/category/') ||
     path.startsWith('/edit/')
   ) {
-    return <CatalogPage routePath={path} />;
+    return <CatalogPage routePath={path} routeSearch={currentSearch} />;
   }
 
   // Shopping & Account
@@ -78,7 +78,7 @@ function ToastBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-[80] bg-[#141413] text-[#FAF9F6] px-5 py-3 text-xs tracking-[0.06em] shadow-xl border border-[#B08D57]/40"
+      className="fixed bottom-5 right-5 z-[80] bg-[var(--bg-espresso)] text-[#FBF8F3] px-5 py-3 text-xs tracking-[0.06em] shadow-xl border border-[#C69D58]/50"
     >
       {toastMessage}
     </div>
@@ -89,8 +89,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <StoreProvider>
-        <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#141413]">
-          <ScrollProgressBar />
+        <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
           <CustomCursor />
           <Header />
           <div className="flex-1">

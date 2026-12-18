@@ -124,6 +124,22 @@ export const PAGE_DIRECTORY: PageMeta[] = [
     group: 'category',
     heroImage: EDITORIAL_IMAGES.footwear,
   },
+  {
+    path: '/category/watches',
+    title: 'Maison Horology & Timepieces',
+    eyebrow: 'Category · Horology',
+    description: 'Automatic dress chronometers, moonphase calibres, and calfskin strap watches.',
+    group: 'category',
+    heroImage: EDITORIAL_IMAGES.menswear,
+  },
+  {
+    path: '/category/eyewear',
+    title: 'Riviera Acetate Eyewear',
+    eyebrow: 'Category · Eyewear',
+    description: 'Hand-beveled Japanese acetate frames with polarized mineral lenses.',
+    group: 'category',
+    heroImage: EDITORIAL_IMAGES.hero,
+  },
 
   // Fashion Style Edits ("what kind of fashion the user is searching for", 8)
   {
