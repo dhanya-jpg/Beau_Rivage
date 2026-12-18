@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
@@ -25,10 +26,13 @@ import {
 import { CATALOG } from '../data/catalog';
 import {
   auth,
+  clearCachedWorkspaceAccessToken,
   db,
+  getCachedWorkspaceAccessToken,
   googleProvider,
   handleFirestoreError,
   OperationType,
+  setCachedWorkspaceAccessToken,
 } from '../lib/firebase';
 import type {
   BagLineItem,
@@ -60,6 +64,9 @@ interface StoreContextValue {
   toggleTheme: () => void;
   user: User | null;
   authReady: boolean;
+  workspaceAccessToken: string | null;
+  connectWorkspaceGoogle: () => Promise<string | null>;
+  clearWorkspaceToken: () => void;
   profile: UserProfileData | null;
   bag: BagLineItem[];
   bagTotals: BagTotals;
@@ -137,6 +144,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [workspaceAccessToken, setWorkspaceAccessToken] = useState<string | null>(() =>
+    getCachedWorkspaceAccessToken()
+  );
   const [postAuthRedirect, setPostAuthRedirect] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [bag, setBag] = useState<BagLineItem[]>(() => readLocalJson(GUEST_BAG_KEY, []));
@@ -383,10 +393,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setUser(firebaseUser);
       setAuthReady(true);
       if (firebaseUser) {
+        setWorkspaceAccessToken(getCachedWorkspaceAccessToken());
         syncUserFirestoreData(firebaseUser).catch((err) => {
           console.error('Failed syncing Firestore data:', err);
         });
       } else {
+        clearCachedWorkspaceAccessToken();
+        setWorkspaceAccessToken(null);
         setProfile(null);
         setSavedAddresses([]);
         setBag(readLocalJson(GUEST_BAG_KEY, []));
@@ -557,10 +570,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [wishlistIds]
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    await signInWithPopup(auth, googleProvider);
-    showToast('Signed in permanently with Google');
+  const connectWorkspaceGoogle = useCallback(async (): Promise<string | null> => {
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const token = credential?.accessToken || null;
+    if (token) {
+      setCachedWorkspaceAccessToken(token);
+      setWorkspaceAccessToken(token);
+      showToast('Connected Google account with Gmail & Drive access');
+    } else {
+      showToast('Signed in with Google');
+    }
+    return token;
   }, [showToast]);
+
+  const clearWorkspaceToken = useCallback(() => {
+    clearCachedWorkspaceAccessToken();
+    setWorkspaceAccessToken(null);
+  }, []);
+
+  const signInWithGoogle = useCallback(async () => {
+    await connectWorkspaceGoogle();
+  }, [connectWorkspaceGoogle]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
@@ -585,6 +616,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    clearCachedWorkspaceAccessToken();
+    setWorkspaceAccessToken(null);
     await firebaseSignOut(auth);
     showToast('Signed out of Beau Rivage');
     navigate('/');
@@ -777,6 +810,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         toggleTheme,
         user,
         authReady,
+        workspaceAccessToken,
+        connectWorkspaceGoogle,
+        clearWorkspaceToken,
         profile,
         bag,
         bagTotals,

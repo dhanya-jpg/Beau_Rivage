@@ -99,13 +99,22 @@ export function OrderConfirmationMailModal({
             </span>
             <span className="font-mono-tabular text-[11px] text-[var(--accent-cognac)]">
               {order.emailReceipt?.deliveryMode === 'smtp'
-                ? 'Delivered via SMTP'
-                : 'Dispatched & Archived'}
+                ? 'Delivered to Inbox (SMTP)'
+                : order.emailReceipt?.deliveryMode === 'gmail_api'
+                  ? 'Delivered via Gmail API'
+                  : 'In-App Preview Only'}
             </span>
           </div>
           <p className="text-[var(--text-secondary)]">
             <strong className="text-[var(--text-primary)]">To:</strong> {recipient}
           </p>
+          {order.emailReceipt?.deliveryMode !== 'smtp' &&
+            order.emailReceipt?.deliveryMode !== 'gmail_api' && (
+              <p className="text-[11px] text-[var(--accent-cognac)]">
+                {order.emailReceipt?.deliveryNote ||
+                  'Connect Google (Gmail) on your receipt or configure SMTP Secrets to deliver to your inbox.'}
+              </p>
+            )}
         </div>
 
         {/* Mail Body */}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Lock, LogOut, MapPin, Package, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { HardDrive, Lock, LogOut, Mail, MapPin, Package, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { useStore } from '../context/StoreContext';
 import { STYLE_EDIT_OPTIONS } from './EditorialAndCarePages';
 
@@ -135,32 +136,12 @@ export function AuthPage() {
 
         <div className="p-8 sm:p-10 space-y-7">
           {/* Google Sign-In Primary Option */}
-          <button
-            type="button"
+          <GoogleSignInButton
+            label="Sign in with Google (Includes Gmail & Drive)"
             disabled={submitting}
             onClick={handleGoogleSignIn}
-            className="w-full py-3.5 px-5 border border-[var(--text-primary)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-[var(--bg-inverted)] hover:text-[var(--text-inverted)] transition-colors flex items-center justify-center gap-3 text-xs font-semibold tracking-[0.14em] uppercase disabled:opacity-60"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#EA4335"
-                d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.6 2.8C6.1 7.2 8.8 5 12 5z"
-              />
-              <path
-                fill="#4285F4"
-                d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.2 14.8c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.6-2.8z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.2 0-5.9-2.2-6.8-5.1l-3.6 2.8C3.5 21.4 7.4 24 12 24z"
-              />
-            </svg>
-            <span>Continue with Google</span>
-          </button>
+            className="w-full"
+          />
 
           <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
             <div className="h-px flex-1 bg-[var(--border-hairline)]" />
@@ -395,7 +376,16 @@ export function AccountPage() {
             {user.email} · {user.emailVerified ? 'Verified Firebase Account' : 'Email verification pending'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/workspace')}
+            className="px-4 py-2.5 border border-[#C69D58]/60 text-[#FBF8F3] text-xs font-medium tracking-[0.12em] uppercase inline-flex items-center gap-2 hover:bg-[#FBF8F3]/10 transition-colors"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <HardDrive className="w-3.5 h-3.5" />
+            <span>Gmail &amp; Drive</span>
+          </button>
           <button
             type="button"
             onClick={() => navigate('/orders')}

@@ -107,8 +107,8 @@ export function Header() {
             </span>
           </div>
 
-          {/* Zone 2: 5 concise single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-7 text-[12px] font-medium tracking-[0.12em] uppercase text-[var(--header-muted)]">
+          {/* Zone 2: 6 concise single-line text nav links */}
+          <nav className="hidden md:flex items-center gap-4 lg:gap-6 text-[12px] font-medium tracking-[0.12em] uppercase text-[var(--header-muted)]">
             <button
               type="button"
               onMouseEnter={() => setMegaMenu('women')}
@@ -168,6 +168,18 @@ export function Header() {
               }`}
             >
               Maison
+            </button>
+            <button
+              type="button"
+              onMouseEnter={() => setMegaMenu(null)}
+              onClick={() => go('/workspace')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors ${
+                currentPath === '/workspace'
+                  ? 'text-[var(--header-text)] border-[var(--accent-cognac)]'
+                  : 'border-transparent hover:text-[var(--header-text)]'
+              }`}
+            >
+              Workspace
             </button>
           </nav>
 
@@ -361,6 +373,7 @@ export function Header() {
               <p className="text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">Account &amp; Maison</p>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <button type="button" onClick={() => go(user ? '/account' : '/auth')} className="text-left py-1">{user ? 'Profile' : 'Sign In'}</button>
+                <button type="button" onClick={() => go('/workspace')} className="text-left py-1">Gmail &amp; Drive</button>
                 <button type="button" onClick={() => go('/orders')} className="text-left py-1">Orders</button>
                 <button type="button" onClick={() => go('/wishlist')} className="text-left py-1">Wishlist ({wishlistIds.length})</button>
                 <button type="button" onClick={() => go('/about')} className="text-left py-1">About Maison</button>

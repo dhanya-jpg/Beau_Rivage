@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
+  ExternalLink,
+  HardDrive,
   Lock,
   Mail,
   MapPin,
@@ -25,6 +27,7 @@ import {
   type GatewayFormState,
 } from '../components/PaymentGatewaySection';
 import { ProductCard } from '../components/ProductCard';
+import { WorkspaceConfirmModal } from '../components/WorkspaceConfirmModal';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
 import { auth } from '../lib/firebase';
@@ -36,6 +39,11 @@ import {
   validatePaymentInput,
   validateShippingAddress,
 } from '../utils/catalogLogic';
+import {
+  sendOrderReceiptViaGmail,
+  uploadOrderDossierToDrive,
+  WorkspaceApiError,
+} from '../utils/workspaceApi';
 
 export function WishlistPage() {
   const { wishlistIds, navigate } = useStore();
@@ -979,10 +987,21 @@ export function OrdersPage() {
 }
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const { orders, navigate, updateOrderEmailReceipt, showToast } = useStore();
+  const {
+    orders,
+    navigate,
+    updateOrderEmailReceipt,
+    showToast,
+    workspaceAccessToken,
+    connectWorkspaceGoogle,
+    clearWorkspaceToken,
+  } = useStore();
   const order = orders.find((o) => o.id === orderId) || orders[0];
   const [mailModalOpen, setMailModalOpen] = useState(false);
   const [resending, setResending] = useState(false);
+  const [workspaceAction, setWorkspaceAction] = useState<'gmail' | 'drive' | null>(null);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [driveReceiptUrl, setDriveReceiptUrl] = useState<string | null>(null);
 
   if (!order) {
     return (
@@ -1003,6 +1022,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
 
   const recipientEmail = order.customerEmail || order.shippingAddress.email || 'client@beaurivage.maison';
   const deliveryHeadline = order.estimatedDeliveryLabel || 'Within 4 Business Days';
+  const isMailDelivered =
+    order.emailReceipt?.deliveryMode === 'smtp' ||
+    order.emailReceipt?.deliveryMode === 'gmail_api';
 
   const handleResendMail = async () => {
     setResending(true);
@@ -1022,11 +1044,77 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         throw new Error(data.error || 'Could not resend email.');
       }
       updateOrderEmailReceipt(order.id, data.emailReceipt);
-      showToast(`Order & review mail sent to ${recipientEmail}`);
+      if (data.emailReceipt?.deliveryMode === 'smtp') {
+        showToast(`Order & review mail sent to ${recipientEmail}`);
+      } else {
+        showToast('Use "Send via Gmail" below to deliver straight to your Gmail inbox.');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to send confirmation mail.');
     } finally {
       setResending(false);
+    }
+  };
+
+  const initiateWorkspaceAction = async (kind: 'gmail' | 'drive') => {
+    if (!workspaceAccessToken) {
+      try {
+        const token = await connectWorkspaceGoogle();
+        if (!token) {
+          showToast('Please grant Gmail & Google Drive access in the Google sign-in popup.');
+          return;
+        }
+      } catch {
+        showToast('Google authorization was cancelled.');
+        return;
+      }
+    }
+    setWorkspaceAction(kind);
+  };
+
+  const confirmWorkspaceAction = async () => {
+    if (!workspaceAction) return;
+    const token = workspaceAccessToken;
+    if (!token) {
+      setWorkspaceAction(null);
+      return;
+    }
+    setWorkspaceBusy(true);
+    try {
+      if (workspaceAction === 'gmail') {
+        const sent = await sendOrderReceiptViaGmail(
+          token,
+          order,
+          recipientEmail,
+          window.location.origin
+        );
+        updateOrderEmailReceipt(order.id, {
+          sentTo: recipientEmail,
+          subject: sent.subject,
+          deliveryMode: 'gmail_api',
+          deliveryNote: `Delivered via your Gmail account to ${recipientEmail}`,
+          messageId: sent.id,
+          htmlContent: sent.htmlContent,
+          textContent: sent.textContent,
+          sentAtIso: new Date().toISOString(),
+        });
+        showToast(`Order confirmation & review mail delivered to ${recipientEmail}`);
+      } else {
+        const file = await uploadOrderDossierToDrive(token, order, window.location.origin);
+        setDriveReceiptUrl(file.webViewLink || null);
+        showToast(`Saved ${file.name} to Google Drive`);
+      }
+      setWorkspaceAction(null);
+    } catch (err) {
+      if (err instanceof WorkspaceApiError && err.status === 401) {
+        clearWorkspaceToken();
+        setWorkspaceAction(null);
+        showToast('Google session expired — tap again to reconnect.');
+      } else {
+        showToast(err instanceof Error ? err.message : 'Google Workspace request failed.');
+      }
+    } finally {
+      setWorkspaceBusy(false);
     }
   };
 
@@ -1061,31 +1149,62 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </p>
           </div>
 
-          <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
+          <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2.5">
             <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--accent-cognac)] flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5" /> Confirmation &amp; Review Mail
             </p>
             <p className="text-xs text-[var(--text-primary)] truncate">
-              Dispatched to <strong>{recipientEmail}</strong>
+              {isMailDelivered ? (
+                <>
+                  Delivered to <strong>{recipientEmail}</strong>
+                </>
+              ) : (
+                <>
+                  Ready for <strong>{recipientEmail}</strong>
+                </>
+              )}
             </p>
+            {!isMailDelivered && (
+              <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                Send this receipt and review link straight to Gmail or archive it to Google Drive.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2 pt-0.5">
               <button
                 type="button"
-                onClick={() => setMailModalOpen(true)}
-                className="px-3 py-1.5 bg-[var(--bg-inverted)] text-[var(--text-inverted)] text-[11px] font-medium tracking-[0.1em] uppercase"
+                onClick={() => initiateWorkspaceAction('gmail')}
+                className="px-3 py-1.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] text-[11px] font-semibold tracking-[0.1em] uppercase inline-flex items-center gap-1"
               >
-                Open Sent Email
+                <Send className="w-3 h-3" />
+                <span>{workspaceAccessToken ? 'Send via Gmail' : 'Connect & Send to Gmail'}</span>
               </button>
               <button
                 type="button"
-                disabled={resending}
-                onClick={handleResendMail}
-                className="px-3 py-1.5 border border-[var(--border-hairline)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1 disabled:opacity-50"
+                onClick={() => initiateWorkspaceAction('drive')}
+                className="px-3 py-1.5 border border-[var(--text-primary)] text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1"
               >
-                <Send className="w-3 h-3" />
-                <span>{resending ? 'Sending...' : 'Resend'}</span>
+                <HardDrive className="w-3 h-3" />
+                <span>Save to Drive</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMailModalOpen(true)}
+                className="px-3 py-1.5 border border-[var(--border-hairline)] text-[11px] font-medium tracking-[0.1em] uppercase"
+              >
+                Preview
               </button>
             </div>
+            {driveReceiptUrl && (
+              <a
+                href={driveReceiptUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-cognac)] underline pt-1"
+              >
+                <span>Open saved invoice in Google Drive</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
         </div>
 
@@ -1204,6 +1323,36 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           setMailModalOpen(false);
           document.getElementById('review')?.scrollIntoView({ behavior: 'smooth' });
         }}
+      />
+
+      <WorkspaceConfirmModal
+        open={workspaceAction !== null}
+        title={
+          workspaceAction === 'gmail'
+            ? `Send Order ${order.orderNumber} via Gmail?`
+            : `Save Invoice ${order.orderNumber} to Google Drive?`
+        }
+        description={
+          workspaceAction === 'gmail'
+            ? 'This sends your itemized order confirmation, expected delivery date, and review invitation from your connected Gmail account.'
+            : 'This uploads a formatted HTML invoice into your "Beau Rivage Atelier" Google Drive folder.'
+        }
+        details={
+          workspaceAction === 'gmail'
+            ? [
+                `To: ${recipientEmail}`,
+                `Order: ${order.orderNumber}`,
+                `Expected Delivery: ${deliveryHeadline}`,
+              ]
+            : [
+                `File: Beau-Rivage-Invoice-${order.orderNumber}.html`,
+                `Folder: Beau Rivage Atelier`,
+              ]
+        }
+        confirmLabel={workspaceAction === 'gmail' ? 'Confirm & Send Email' : 'Save to Drive'}
+        busy={workspaceBusy}
+        onCancel={() => setWorkspaceAction(null)}
+        onConfirm={confirmWorkspaceAction}
       />
     </main>
   );

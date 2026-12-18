@@ -53,6 +53,9 @@ const FaqPage = lazy(() =>
 const ContactPage = lazy(() =>
   import('./pages/EditorialAndCarePages').then((m) => ({ default: m.ContactPage }))
 );
+const WorkspacePage = lazy(() =>
+  import('./pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage }))
+);
 
 function RouteFallback() {
   return (
@@ -100,6 +103,8 @@ function RouteView() {
         <AuthPage />
       ) : path === '/account' ? (
         <AccountPage />
+      ) : path === '/workspace' ? (
+        <WorkspacePage />
       ) : path === '/about' ? (
         <AboutPage />
       ) : path === '/craftsmanship' ? (

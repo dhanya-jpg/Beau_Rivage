@@ -126,7 +126,8 @@ export type ShippingSpeed = 'standard' | 'express';
 export interface EmailReceiptSummary {
   sentTo: string;
   subject: string;
-  deliveryMode: 'smtp' | 'ethereal' | 'inbox_preview';
+  deliveryMode: 'smtp' | 'gmail_api' | 'ethereal' | 'inbox_preview';
+  deliveryNote?: string;
   messageId: string;
   previewUrl?: string;
   htmlContent: string;

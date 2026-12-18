@@ -91,9 +91,15 @@ async function dispatchTransactionalEmail(
   const messageId = `<br-${crypto.randomBytes(6).toString('hex')}@beaurivage.maison>`;
   const smtpHost = process.env.SMTP_HOST?.trim();
   const smtpUser = process.env.SMTP_USER?.trim();
-  const smtpPass = process.env.SMTP_PASS?.trim();
+  const rawPass = process.env.SMTP_PASS?.trim();
+  const smtpPass =
+    rawPass && smtpHost && smtpHost.toLowerCase().includes('gmail.com')
+      ? rawPass.replace(/\s+/g, '')
+      : rawPass;
   const smtpPort = Number(process.env.SMTP_PORT) || 587;
-  const mailFrom = process.env.MAIL_FROM?.trim() || 'Beau Rivage Maison <concierge@beaurivage.maison>';
+  const mailFrom =
+    process.env.MAIL_FROM?.trim() ||
+    (smtpUser ? `Beau Rivage <${smtpUser}>` : 'Beau Rivage Maison <concierge@beaurivage.maison>');
 
   if (smtpHost && smtpUser && smtpPass) {
     try {
@@ -102,7 +108,7 @@ async function dispatchTransactionalEmail(
         port: smtpPort,
         secure: smtpPort === 465,
         auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 6000,
+        connectionTimeout: 8000,
       });
       const info = await transporter.sendMail({
         from: mailFrom,
@@ -115,13 +121,25 @@ async function dispatchTransactionalEmail(
         sentTo: recipientEmail,
         subject,
         deliveryMode: 'smtp',
+        deliveryNote: `Delivered via ${smtpHost}`,
         messageId: info.messageId || messageId,
         htmlContent,
         textContent,
         sentAtIso,
       };
-    } catch (err) {
-      console.warn('Configured SMTP send failed, returning confirmation mail archive:', err);
+    } catch (err: any) {
+      const errCode = typeof err?.code === 'string' ? err.code : 'SMTP_ERROR';
+      console.warn('Configured SMTP send failed, returning confirmation mail archive:', errCode);
+      return {
+        sentTo: recipientEmail,
+        subject,
+        deliveryMode: 'inbox_preview',
+        deliveryNote: `SMTP dispatch failed (${errCode}). Check SMTP_HOST, SMTP_PORT, SMTP_USER, and 16-character App Password.`,
+        messageId,
+        htmlContent,
+        textContent,
+        sentAtIso,
+      };
     }
   }
 
@@ -129,6 +147,7 @@ async function dispatchTransactionalEmail(
     sentTo: recipientEmail,
     subject,
     deliveryMode: 'inbox_preview',
+    deliveryNote: 'SMTP secrets not set yet — showing in-app confirmation email only.',
     messageId,
     htmlContent,
     textContent,
