@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    --bg-canvas: #FAF9F6;
+    --bg-surface: #F2EFE9;
+    --bg-card: #FFFFFF;
+    --text-primary: #141413;
+    --text-secondary: #5C5852;
+    --accent-primary: #6B1D2F;
+    --accent-gold: #B08D57;
+    --border-hairline: #E6E2DA;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  @media (pointer: fine) {
+    html.br-custom-cursor-active,
+    html.br-custom-cursor-active * {
+      cursor: none !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    html.br-custom-cursor-active,
+    html.br-custom-cursor-active * {
+      cursor: auto !important;
+    }
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Subtle editorial scroll reveal & parallax utilities */
+@keyframes brFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.br-reveal {
+  animation: brFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .br-reveal {
+    animation: none;
+  }
+}
+
+/* Editorial 3D tilt depth frame (non-WebGL CSS perspective for lookbook & cards) */
+.br-perspective-stage {
+  perspective: 1200px;
+}
+
+.br-tilt-card {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (hover: hover) {
+  .br-tilt-card:hover {
+    transform: translate3d(0, -3px, 0) rotateX(1.2deg) rotateY(-1.2deg);
+  }
+}

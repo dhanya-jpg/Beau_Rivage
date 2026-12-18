@@ -1,0 +1,624 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { CATALOG } from '../data/catalog';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../lib/firebase';
+import type {
+  BagLineItem,
+  ColorVariant,
+  CustomerOrder,
+  Product,
+  ShippingAddress,
+} from '../types/fashion';
+import { buildBagItemId, calculateBagTotals, type BagTotals } from '../utils/catalogLogic';
+
+interface UserProfileData {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  preferredStyle?: string;
+  phone?: string;
+}
+
+interface StoreContextValue {
+  currentPath: string;
+  navigate: (to: string) => void;
+  user: User | null;
+  authReady: boolean;
+  profile: UserProfileData | null;
+  bag: BagLineItem[];
+  bagTotals: BagTotals;
+  bagDrawerOpen: boolean;
+  setBagDrawerOpen: (open: boolean) => void;
+  wishlistIds: string[];
+  orders: CustomerOrder[];
+  savedAddresses: (ShippingAddress & { id: string; label: string; isDefault: boolean })[];
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+  addToBag: (product: Product, color: ColorVariant, size: string, qty?: number) => Promise<void>;
+  updateBagQuantity: (itemId: string, quantity: number) => Promise<void>;
+  removeFromBag: (itemId: string) => Promise<void>;
+  clearBag: () => Promise<void>;
+  toggleWishlist: (product: Product, colorName?: string) => Promise<void>;
+  isWishlisted: (productId: string) => boolean;
+  signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  saveOrder: (order: CustomerOrder) => Promise<void>;
+  saveAddress: (address: ShippingAddress & { label: string }) => Promise<void>;
+  updateStylePreference: (style: string, phone?: string) => Promise<void>;
+}
+
+const StoreContext = createContext<StoreContextValue | null>(null);
+
+const GUEST_BAG_KEY = 'br_guest_bag_v1';
+const GUEST_WISHLIST_KEY = 'br_guest_wishlist_v1';
+const GUEST_ORDERS_KEY = 'br_guest_orders_v1';
+
+function readLocalJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    const path = window.location.pathname || '/';
+    return path;
+  });
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [profile, setProfile] = useState<UserProfileData | null>(null);
+  const [bag, setBag] = useState<BagLineItem[]>(() => readLocalJson(GUEST_BAG_KEY, []));
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
+    readLocalJson(GUEST_WISHLIST_KEY, [])
+  );
+  const [orders, setOrders] = useState<CustomerOrder[]>(() =>
+    readLocalJson(GUEST_ORDERS_KEY, [])
+  );
+  const [savedAddresses, setSavedAddresses] = useState<
+    (ShippingAddress & { id: string; label: string; isDefault: boolean })[]
+  >([]);
+  const [bagDrawerOpen, setBagDrawerOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPath(window.location.pathname || '/');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigate = useCallback((to: string) => {
+    const normalized = to.startsWith('/') ? to : `/${to}`;
+    if (normalized !== window.location.pathname + window.location.search) {
+      window.history.pushState({}, '', normalized);
+    }
+    const cleanPathname = normalized.split('?')[0] || '/';
+    setCurrentPath(cleanPathname);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const syncUserFirestoreData = useCallback(async (firebaseUser: User) => {
+    if (!firebaseUser.emailVerified) {
+      // Allow client state to work safely until user verifies email for verified Firestore writes
+      setProfile({
+        uid: firebaseUser.uid,
+        displayName: firebaseUser.displayName || 'Beau Rivage Guest',
+        email: firebaseUser.email || '',
+        photoURL: firebaseUser.photoURL || undefined,
+      });
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    const userRef = doc(db, 'users', uid);
+
+    try {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        const newProfile = {
+          uid,
+          displayName: (firebaseUser.displayName || 'Beau Rivage Member').slice(0, 80),
+          email: (firebaseUser.email || '').slice(0, 120),
+          ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL.slice(0, 500) } : {}),
+          preferredStyle: 'quiet-luxury',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        await setDoc(userRef, newProfile);
+        setProfile({
+          uid,
+          displayName: newProfile.displayName,
+          email: newProfile.email,
+          photoURL: firebaseUser.photoURL || undefined,
+          preferredStyle: 'quiet-luxury',
+        });
+      } else {
+        const data = snap.data();
+        setProfile({
+          uid,
+          displayName: data.displayName || firebaseUser.displayName || 'Member',
+          email: data.email || firebaseUser.email || '',
+          photoURL: data.photoURL || firebaseUser.photoURL || undefined,
+          preferredStyle: data.preferredStyle || 'quiet-luxury',
+          phone: data.phone || undefined,
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+    }
+
+    // Load Bag, Wishlist, Addresses, and Orders in parallel
+    try {
+      const [bagSnap, wishSnap, addrSnap, orderSnap] = await Promise.all([
+        getDocs(query(collection(db, `users/${uid}/bag`), limit(30))),
+        getDocs(query(collection(db, `users/${uid}/wishlist`), limit(50))),
+        getDocs(query(collection(db, `users/${uid}/addresses`), limit(10))),
+        getDocs(
+          query(
+            collection(db, `users/${uid}/orders`),
+            orderBy('createdAt', 'desc'),
+            limit(25)
+          )
+        ),
+      ]);
+
+      const remoteBag: BagLineItem[] = bagSnap.docs.map((d) => {
+        const data = d.data();
+        const product = CATALOG.find((p) => p.id === data.productId);
+        const matchedColor = product?.colors.find((c) => c.name === data.colorName);
+        return {
+          id: d.id,
+          productId: data.productId,
+          slug: data.slug,
+          name: data.name,
+          category: data.category,
+          silhouette: product?.silhouette || 'blazer',
+          colorName: data.colorName,
+          colorHex: data.colorHex,
+          secondaryHex: matchedColor?.secondaryHex || data.colorHex,
+          buttonHex: matchedColor?.buttonHex || '#B08D57',
+          size: data.size,
+          price: data.price,
+          quantity: data.quantity,
+        };
+      });
+
+      // Merge any guest bag items if remote bag was empty
+      const guestBag = readLocalJson<BagLineItem[]>(GUEST_BAG_KEY, []);
+      if (remoteBag.length === 0 && guestBag.length > 0) {
+        for (const item of guestBag.slice(0, 10)) {
+          const itemDocRef = doc(db, `users/${uid}/bag`, item.id);
+          await setDoc(itemDocRef, {
+            productId: item.productId,
+            slug: item.slug,
+            name: item.name,
+            category: item.category,
+            colorName: item.colorName,
+            colorHex: item.colorHex,
+            size: item.size,
+            price: item.price,
+            quantity: item.quantity,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        setBag(guestBag);
+        window.localStorage.removeItem(GUEST_BAG_KEY);
+      } else {
+        setBag(remoteBag);
+      }
+
+      setWishlistIds(wishSnap.docs.map((d) => d.data().productId as string));
+      setSavedAddresses(
+        addrSnap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as ShippingAddress & { label: string; isDefault: boolean }),
+        }))
+      );
+      setOrders(
+        orderSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            orderNumber: data.orderNumber,
+            userId: data.userId,
+            paymentMethod: data.paymentMethod,
+            paymentStatus: data.paymentStatus,
+            paymentReference: data.paymentReference,
+            orderStatus: data.orderStatus,
+            subtotal: data.subtotal,
+            shipping: data.shipping,
+            tax: data.tax,
+            total: data.total,
+            items: data.items,
+            shippingAddress: data.shippingAddress,
+            createdAtIso: data.createdAt?.toDate?.()?.toISOString?.() || new Date().toISOString(),
+          };
+        })
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, `users/${uid}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (firebaseUser) {
+        syncUserFirestoreData(firebaseUser).catch((err) => {
+          console.error('Failed syncing Firestore data:', err);
+        });
+      } else {
+        setProfile(null);
+        setSavedAddresses([]);
+        setBag(readLocalJson(GUEST_BAG_KEY, []));
+        setWishlistIds(readLocalJson(GUEST_WISHLIST_KEY, []));
+        setOrders(readLocalJson(GUEST_ORDERS_KEY, []));
+      }
+    });
+    return unsubscribe;
+  }, [syncUserFirestoreData]);
+
+  const bagTotals = useMemo(() => calculateBagTotals(bag), [bag]);
+
+  const addToBag = useCallback(
+    async (product: Product, color: ColorVariant, size: string, qty = 1) => {
+      const itemId = buildBagItemId(product.id, color.name, size);
+      const existing = bag.find((b) => b.id === itemId);
+      const nextQty = Math.min(10, (existing?.quantity || 0) + qty);
+
+      const nextItem: BagLineItem = {
+        id: itemId,
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        category: product.category,
+        silhouette: product.silhouette,
+        colorName: color.name,
+        colorHex: color.hex,
+        secondaryHex: color.secondaryHex,
+        buttonHex: color.buttonHex,
+        size,
+        price: product.price,
+        quantity: nextQty,
+      };
+
+      const nextBag = existing
+        ? bag.map((b) => (b.id === itemId ? nextItem : b))
+        : [nextItem, ...bag];
+      setBag(nextBag);
+      setBagDrawerOpen(true);
+      showToast(`Added ${product.name} (${color.name}, ${size}) to bag`);
+
+      if (user && user.emailVerified) {
+        const path = `users/${user.uid}/bag/${itemId}`;
+        try {
+          await setDoc(doc(db, `users/${user.uid}/bag`, itemId), {
+            productId: nextItem.productId,
+            slug: nextItem.slug,
+            name: nextItem.name,
+            category: nextItem.category,
+            colorName: nextItem.colorName,
+            colorHex: nextItem.colorHex,
+            size: nextItem.size,
+            price: nextItem.price,
+            quantity: nextItem.quantity,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, path);
+        }
+      } else {
+        window.localStorage.setItem(GUEST_BAG_KEY, JSON.stringify(nextBag));
+      }
+    },
+    [bag, showToast, user]
+  );
+
+  const updateBagQuantity = useCallback(
+    async (itemId: string, quantity: number) => {
+      if (quantity <= 0) {
+        const nextBag = bag.filter((b) => b.id !== itemId);
+        setBag(nextBag);
+        if (user && user.emailVerified) {
+          try {
+            await deleteDoc(doc(db, `users/${user.uid}/bag`, itemId));
+          } catch (error) {
+            handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/bag/${itemId}`);
+          }
+        } else {
+          window.localStorage.setItem(GUEST_BAG_KEY, JSON.stringify(nextBag));
+        }
+        return;
+      }
+
+      const clamped = Math.min(10, Math.max(1, quantity));
+      const nextBag = bag.map((b) => (b.id === itemId ? { ...b, quantity: clamped } : b));
+      setBag(nextBag);
+
+      if (user && user.emailVerified) {
+        const path = `users/${user.uid}/bag/${itemId}`;
+        try {
+          await updateDoc(doc(db, `users/${user.uid}/bag`, itemId), {
+            quantity: clamped,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+      } else {
+        window.localStorage.setItem(GUEST_BAG_KEY, JSON.stringify(nextBag));
+      }
+    },
+    [bag, user]
+  );
+
+  const removeFromBag = useCallback(
+    async (itemId: string) => {
+      await updateBagQuantity(itemId, 0);
+      showToast('Removed item from shopping bag');
+    },
+    [showToast, updateBagQuantity]
+  );
+
+  const clearBag = useCallback(async () => {
+    const previous = [...bag];
+    setBag([]);
+    if (user && user.emailVerified) {
+      for (const item of previous) {
+        try {
+          await deleteDoc(doc(db, `users/${user.uid}/bag`, item.id));
+        } catch (error) {
+          handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/bag/${item.id}`);
+        }
+      }
+    } else {
+      window.localStorage.removeItem(GUEST_BAG_KEY);
+    }
+  }, [bag, user]);
+
+  const toggleWishlist = useCallback(
+    async (product: Product, colorName?: string) => {
+      const exists = wishlistIds.includes(product.id);
+      const nextIds = exists
+        ? wishlistIds.filter((id) => id !== product.id)
+        : [product.id, ...wishlistIds];
+      setWishlistIds(nextIds);
+      showToast(
+        exists ? `Removed ${product.name} from wishlist` : `Saved ${product.name} to wishlist`
+      );
+
+      if (user && user.emailVerified) {
+        const path = `users/${user.uid}/wishlist/${product.id}`;
+        try {
+          if (exists) {
+            await deleteDoc(doc(db, `users/${user.uid}/wishlist`, product.id));
+          } else {
+            await setDoc(doc(db, `users/${user.uid}/wishlist`, product.id), {
+              productId: product.id,
+              slug: product.slug,
+              name: product.name,
+              selectedColor: colorName || product.colors[0].name,
+              price: product.price,
+              addedAt: serverTimestamp(),
+            });
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, path);
+        }
+      } else {
+        window.localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(nextIds));
+      }
+    },
+    [showToast, user, wishlistIds]
+  );
+
+  const isWishlisted = useCallback(
+    (productId: string) => wishlistIds.includes(productId),
+    [wishlistIds]
+  );
+
+  const signInWithGoogle = useCallback(async () => {
+    await signInWithPopup(auth, googleProvider);
+    showToast('Signed in permanently with Google');
+  }, [showToast]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      if (!cred.user.emailVerified) {
+        showToast('Signed in. Please verify your email address for cloud sync.');
+      } else {
+        showToast('Welcome back to Beau Rivage');
+      }
+    },
+    [showToast]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (name: string, email: string, password: string) => {
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name.slice(0, 80) });
+      await sendEmailVerification(cred.user).catch(() => undefined);
+      showToast('Account created. Verification email sent.');
+    },
+    [showToast]
+  );
+
+  const signOut = useCallback(async () => {
+    await firebaseSignOut(auth);
+    showToast('Signed out of Beau Rivage');
+    navigate('/');
+  }, [navigate, showToast]);
+
+  const saveOrder = useCallback(
+    async (order: CustomerOrder) => {
+      const nextOrders = [order, ...orders];
+      setOrders(nextOrders);
+      if (user && user.emailVerified) {
+        const path = `users/${user.uid}/orders/${order.id}`;
+        try {
+          await setDoc(doc(db, `users/${user.uid}/orders`, order.id), {
+            orderNumber: order.orderNumber,
+            userId: user.uid,
+            paymentMethod: order.paymentMethod,
+            paymentStatus: order.paymentStatus,
+            paymentReference: order.paymentReference,
+            orderStatus: 'confirmed',
+            subtotal: order.subtotal,
+            shipping: order.shipping,
+            tax: order.tax,
+            total: order.total,
+            items: order.items,
+            shippingAddress: order.shippingAddress,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, path);
+        }
+      } else {
+        window.localStorage.setItem(GUEST_ORDERS_KEY, JSON.stringify(nextOrders));
+      }
+    },
+    [orders, user]
+  );
+
+  const saveAddress = useCallback(
+    async (address: ShippingAddress & { label: string }) => {
+      const id = `addr_${Date.now()}`;
+      const record = { ...address, id, isDefault: savedAddresses.length === 0 };
+      setSavedAddresses((prev) => [record, ...prev]);
+
+      if (user && user.emailVerified) {
+        const path = `users/${user.uid}/addresses/${id}`;
+        try {
+          await setDoc(doc(db, `users/${user.uid}/addresses`, id), {
+            label: address.label.slice(0, 40),
+            fullName: address.fullName.slice(0, 80),
+            phone: address.phone.slice(0, 20),
+            line1: address.line1.slice(0, 160),
+            city: address.city.slice(0, 60),
+            state: address.state.slice(0, 60),
+            postalCode: address.postalCode.slice(0, 16),
+            isDefault: record.isDefault,
+            updatedAt: serverTimestamp(),
+          });
+          showToast('Delivery address saved to your profile');
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, path);
+        }
+      }
+    },
+    [savedAddresses.length, showToast, user]
+  );
+
+  const updateStylePreference = useCallback(
+    async (style: string, phone?: string) => {
+      if (!user || !user.emailVerified) return;
+      const path = `users/${user.uid}`;
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          preferredStyle: style.slice(0, 60),
+          ...(phone !== undefined ? { phone: phone.slice(0, 20) } : {}),
+          updatedAt: serverTimestamp(),
+        });
+        setProfile((prev) =>
+          prev ? { ...prev, preferredStyle: style, phone: phone ?? prev.phone } : prev
+        );
+        showToast('Profile preferences updated');
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [showToast, user]
+  );
+
+  return (
+    <StoreContext.Provider
+      value={{
+        currentPath,
+        navigate,
+        user,
+        authReady,
+        profile,
+        bag,
+        bagTotals,
+        bagDrawerOpen,
+        setBagDrawerOpen,
+        wishlistIds,
+        orders,
+        savedAddresses,
+        toastMessage,
+        showToast,
+        addToBag,
+        updateBagQuantity,
+        removeFromBag,
+        clearBag,
+        toggleWishlist,
+        isWishlisted,
+        signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
+        signOut,
+        saveOrder,
+        saveAddress,
+        updateStylePreference,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+export function useStore(): StoreContextValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used inside StoreProvider');
+  return ctx;
+}

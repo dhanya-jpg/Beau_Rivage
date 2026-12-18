@@ -1,0 +1,6 @@
+{
+  "name": "Beau Rivage",
+  "description": "Beau Rivage — Contemporary Luxury Fashion House & Multi-Department Atelier Storefront",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
