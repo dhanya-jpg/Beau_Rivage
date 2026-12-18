@@ -1,31 +1,45 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Heart, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, Heart, ShieldCheck, ShoppingBag, Star, Truck, Zap } from 'lucide-react';
 import { GarmentStudioPlate } from '../components/GarmentStudioPlate';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
-import { formatINR } from '../utils/catalogLogic';
+import type { ProductReview } from '../types/fashion';
+import { calculateEstimatedDelivery, formatINR } from '../utils/catalogLogic';
 
 interface ProductDetailPageProps {
   slug: string;
 }
 
 export function ProductDetailPage({ slug }: ProductDetailPageProps) {
-  const { navigate, addToBag, toggleWishlist, isWishlisted } = useStore();
+  const { navigate, addToBag, toggleWishlist, isWishlisted, reviews, setBagDrawerOpen } = useStore();
   const product = CATALOG.find((p) => p.slug === slug) || CATALOG[0];
+  const [publicReviews, setPublicReviews] = useState<ProductReview[]>([]);
 
-  const [colorIdx, setColorIdx] = useState(0);
   const [selectedSize, setSelectedSize] = useState(product.sizes[0]);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
   useEffect(() => {
-    setColorIdx(0);
     setSelectedSize(product.sizes.includes('M') ? 'M' : product.sizes[0]);
     setAddedFeedback(false);
+    fetch(`/api/reviews?productId=${encodeURIComponent(product.id)}`)
+      .then((r) => (r.ok ? r.json() : { reviews: [] }))
+      .then((data) => setPublicReviews(Array.isArray(data.reviews) ? data.reviews : []))
+      .catch(() => setPublicReviews([]));
   }, [product.id, product.sizes]);
 
-  const activeColor = product.colors[colorIdx] || product.colors[0];
+  const primaryColor = product.colors[0];
   const wishlisted = isWishlisted(product.id);
+  const deliveryEstimate = calculateEstimatedDelivery(new Date(), 'standard', product.category);
+
+  const productReviews = Array.from(
+    new Map(
+      [...reviews.filter((r) => r.productId === product.id), ...publicReviews].map((r) => [
+        r.id,
+        r,
+      ])
+    ).values()
+  );
 
   const related = CATALOG.filter(
     (p) =>
@@ -36,9 +50,15 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
   ).slice(0, 4);
 
   const handleAdd = async () => {
-    await addToBag(product, activeColor, selectedSize, 1);
+    await addToBag(product, primaryColor, selectedSize, 1);
     setAddedFeedback(true);
     window.setTimeout(() => setAddedFeedback(false), 1800);
+  };
+
+  const handleBuyNow = async () => {
+    await addToBag(product, primaryColor, selectedSize, 1);
+    setBagDrawerOpen(false);
+    navigate('/checkout');
   };
 
   return (
@@ -78,7 +98,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-        {/* Left: Sticky Real Studio Photo with Live Dye Colourway */}
+        {/* Left: Sticky Studio Garment Photo */}
         <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
           <div
             data-cursor="view"
@@ -87,9 +107,9 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
             <GarmentStudioPlate
               silhouette={product.silhouette}
               imageUrl={product.imageUrl}
-              color={activeColor}
               productName={product.name}
-              isDefaultColor={colorIdx === 0}
+              sizeVariant="detail"
+              priority
             />
           </div>
 
@@ -151,41 +171,6 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
             </span>
           </div>
 
-          {/* Interactive Color Switcher */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="tracking-[0.14em] uppercase font-semibold text-[var(--text-primary)]">
-                Colourway
-              </span>
-              <span className="text-[var(--text-secondary)] font-medium">{activeColor.name}</span>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {product.colors.map((variant, idx) => {
-                const selected = idx === colorIdx;
-                return (
-                  <button
-                    key={variant.name}
-                    type="button"
-                    onClick={() => setColorIdx(idx)}
-                    aria-label={`Choose colour ${variant.name}`}
-                    aria-pressed={selected}
-                    className={`flex items-center gap-2.5 px-3 py-2 border text-xs transition-colors ${
-                      selected
-                        ? 'border-[var(--accent-cognac)] bg-[var(--bg-surface)] text-[var(--text-primary)] ring-1 ring-[var(--accent-cognac)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span
-                      className="w-4 h-4 rounded-full border border-[#161210]/30 shrink-0"
-                      style={{ backgroundColor: variant.hex }}
-                    />
-                    <span className="whitespace-nowrap">{variant.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Size Selector */}
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
@@ -222,36 +207,47 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           </div>
 
           {/* Primary Actions */}
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="flex-1 py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2"
-            >
-              {addedFeedback ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>Added to Bag</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag className="w-4 h-4" />
-                  <span>Add to Bag — {formatINR(product.price)}</span>
-                </>
-              )}
-            </button>
+          <div className="space-y-3 pt-2">
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="flex-1 py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2"
+              >
+                {addedFeedback ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Added to Bag</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Add to Bag — {formatINR(product.price)}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product)}
+                aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+                className={`w-14 flex items-center justify-center border transition-colors ${
+                  wishlisted
+                    ? 'bg-[var(--bg-inverted)] text-[var(--text-inverted)] border-[var(--bg-inverted)]'
+                    : 'bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--text-primary)]'
+                }`}
+              >
+                <Heart className="w-4 h-4" fill={wishlisted ? 'currentColor' : 'none'} />
+              </button>
+            </div>
 
             <button
               type="button"
-              onClick={() => toggleWishlist(product, activeColor.name)}
-              aria-label={wishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
-              className={`w-14 flex items-center justify-center border transition-colors ${
-                wishlisted
-                  ? 'bg-[var(--bg-inverted)] text-[var(--text-inverted)] border-[var(--bg-inverted)]'
-                  : 'bg-[var(--bg-card)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--text-primary)]'
-              }`}
+              onClick={handleBuyNow}
+              className="w-full py-3.5 bg-[var(--bg-inverted)] text-[var(--text-inverted)] hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors text-xs font-semibold tracking-[0.16em] uppercase flex items-center justify-center gap-2"
             >
-              <Heart className="w-4 h-4" fill={wishlisted ? 'currentColor' : 'none'} />
+              <Zap className="w-3.5 h-3.5" />
+              <span>Buy Now — Instant Gateway Checkout</span>
             </button>
           </div>
 
@@ -271,21 +267,80 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           </div>
 
           {/* Trust Row */}
-          <div className="pt-4 border-t border-[var(--border-hairline)] grid grid-cols-2 gap-3 text-xs text-[var(--text-secondary)]">
-            <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[var(--accent-cognac)]" />
-              <span>Free courier above ₹5,000</span>
+          <div className="pt-4 border-t border-[var(--border-hairline)] space-y-2.5 text-xs text-[var(--text-secondary)]">
+            <div className="flex items-center gap-2 text-[var(--text-primary)] font-medium">
+              <Calendar className="w-4 h-4 text-[var(--accent-cognac)] shrink-0" />
+              <span>Estimated Delivery by {deliveryEstimate.label}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[var(--accent-cognac)]" />
-              <span>UPI, Card &amp; COD verified</span>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="flex items-center gap-2">
+                <Truck className="w-4 h-4 text-[var(--accent-cognac)]" />
+                <span>Free courier above ₹5,000</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[var(--accent-cognac)]" />
+                <span>UPI, Cards, Wallets, EMI &amp; COD</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      {/* Verified Client Reviews */}
+      <section className="mt-16 pt-12 border-t border-[var(--border-hairline)]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
+          <div>
+            <p className="text-xs tracking-[0.18em] uppercase text-[var(--accent-cognac)]">
+              Client Perspectives
+            </p>
+            <h2 className="font-display text-3xl font-medium text-[var(--text-primary)]">
+              Verified Reviews ({productReviews.length > 0 ? productReviews.length : product.reviewCount})
+            </h2>
+          </div>
+          <span className="font-mono-tabular text-sm text-[var(--text-primary)]">
+            ★ {product.rating.toFixed(1)} Average Atelier Rating
+          </span>
+        </div>
+
+        {productReviews.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {productReviews.map((rev) => (
+              <article
+                key={rev.id}
+                className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        className="w-3.5 h-3.5"
+                        fill={s <= rev.rating ? 'var(--accent-cognac)' : 'none'}
+                        stroke={s <= rev.rating ? 'var(--accent-cognac)' : 'var(--text-secondary)'}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[11px] uppercase tracking-[0.12em] text-[var(--accent-cognac)] font-medium">
+                    Fit: {rev.fitFeedback.replace('-', ' ')}
+                  </span>
+                </div>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">{rev.headline}</h3>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{rev.comment}</p>
+                <p className="text-[11px] text-[var(--text-secondary)] pt-1 border-t border-[var(--border-hairline)]">
+                  {rev.authorName} · Order {rev.orderNumber} · Delivery {rev.deliveryRating}/5 · Packaging {rev.packagingRating}/5
+                </p>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 text-sm text-[var(--text-secondary)]">
+            Verified buyers receive an order confirmation email after purchase inviting them to review garment fit, craftsmanship, packaging, and courier delivery.
+          </div>
+        )}
+      </section>
+
       {/* Related Pieces */}
-      <section className="mt-20 pt-12 border-t border-[var(--border-hairline)]">
+      <section className="mt-16 pt-12 border-t border-[var(--border-hairline)]">
         <h2 className="font-display text-3xl font-medium text-[var(--text-primary)] mb-8">
           Complementary Silhouettes
         </h2>

@@ -1,23 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Calendar,
   CheckCircle2,
-  CreditCard,
-  Landmark,
   Lock,
+  Mail,
+  MapPin,
   Minus,
   Package,
   Plus,
-  Smartphone,
+  Send,
+  ShieldCheck,
   Trash2,
   Truck,
 } from 'lucide-react';
+import { CheckoutAuthGate } from '../components/CheckoutAuthGate';
 import { GarmentStudioPlate } from '../components/GarmentStudioPlate';
+import {
+  OrderConfirmationMailModal,
+  OrderReviewSection,
+} from '../components/OrderEmailAndReview';
+import {
+  PaymentAuthModal,
+  PaymentGatewaySection,
+  type GatewayFormState,
+} from '../components/PaymentGatewaySection';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
 import { auth } from '../lib/firebase';
-import type { CustomerOrder, PaymentMethod } from '../types/fashion';
-import { formatINR, validatePaymentInput } from '../utils/catalogLogic';
+import type { CustomerOrder, ShippingSpeed } from '../types/fashion';
+import {
+  calculateBagTotals,
+  calculateEstimatedDelivery,
+  formatINR,
+  validatePaymentInput,
+  validateShippingAddress,
+} from '../utils/catalogLogic';
 
 export function WishlistPage() {
   const { wishlistIds, navigate } = useStore();
@@ -39,7 +57,7 @@ export function WishlistPage() {
         <div className="border border-[var(--border-hairline)] bg-[var(--bg-card)] p-14 text-center space-y-4">
           <p className="font-display text-3xl text-[var(--text-primary)]">Your wishlist is empty</p>
           <p className="text-sm text-[var(--text-secondary)]">
-            Tap the heart icon on any silhouette to save your preferred colourway.
+            Tap the heart icon on any piece to save it for later.
           </p>
           <button
             type="button"
@@ -61,7 +79,12 @@ export function WishlistPage() {
 }
 
 export function BagPage() {
-  const { bag, bagTotals, updateBagQuantity, removeFromBag, navigate } = useStore();
+  const { user, bag, bagTotals, updateBagQuantity, removeFromBag, navigate } = useStore();
+  const estStandard = bag.reduce((latest, item) => {
+    const cat = CATALOG.find((p) => p.id === item.productId)?.category;
+    const candidate = calculateEstimatedDelivery(new Date(), 'standard', cat);
+    return new Date(candidate.iso).getTime() >= new Date(latest.iso).getTime() ? candidate : latest;
+  }, calculateEstimatedDelivery(new Date(), 'standard'));
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12">
@@ -89,7 +112,6 @@ export function BagPage() {
             {bag.map((item) => {
               const matchedProduct = CATALOG.find((p) => p.id === item.productId);
               const resolvedImageUrl = item.imageUrl || matchedProduct?.imageUrl;
-              const isDefaultColor = matchedProduct?.colors[0]?.name === item.colorName;
               return (
                 <div
                   key={item.id}
@@ -99,14 +121,9 @@ export function BagPage() {
                     <GarmentStudioPlate
                       silhouette={item.silhouette}
                       imageUrl={resolvedImageUrl}
-                      color={{
-                        name: item.colorName,
-                        hex: item.colorHex,
-                        secondaryHex: item.secondaryHex,
-                        buttonHex: item.buttonHex,
-                      }}
                       productName={item.name}
-                      isDefaultColor={Boolean(isDefaultColor)}
+                      sizeVariant="thumb"
+                      priority
                     />
                   </div>
 
@@ -120,14 +137,8 @@ export function BagPage() {
                         >
                           {item.name}
                         </button>
-                        <p className="text-xs text-[var(--text-secondary)] mt-0.5 flex items-center gap-2">
-                          <span
-                            className="inline-block w-3 h-3 rounded-full border border-[#161210]/30"
-                            style={{ backgroundColor: item.colorHex }}
-                          />
-                          <span>{item.colorName}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>Size {item.size}</span>
+                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                          Size {item.size}
                         </p>
                       </div>
                       <button
@@ -194,12 +205,16 @@ export function BagPage() {
               <span>Total</span>
               <span className="font-mono-tabular">{formatINR(bagTotals.total)}</span>
             </div>
+            <p className="text-xs text-[var(--text-secondary)] flex items-center gap-2">
+              <Calendar className="w-3.5 h-3.5 text-[var(--accent-cognac)] shrink-0" />
+              <span>Estimated delivery by {estStandard.shortLabel}</span>
+            </p>
             <button
               type="button"
               onClick={() => navigate('/checkout')}
               className="w-full py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase"
             >
-              Proceed to Payment Gateway
+              {user ? 'Proceed to Payment Gateways' : 'Sign In / Sign Up & Buy'}
             </button>
           </aside>
         </div>
@@ -209,25 +224,78 @@ export function BagPage() {
 }
 
 export function CheckoutPage() {
-  const { bag, bagTotals, savedAddresses, user, saveOrder, clearBag, navigate } = useStore();
+  const {
+    bag,
+    savedAddresses,
+    user,
+    authReady,
+    profile,
+    saveOrder,
+    saveAddress,
+    clearBag,
+    navigate,
+  } = useStore();
+
   const defaultAddr = savedAddresses[0];
 
-  const [fullName, setFullName] = useState(defaultAddr?.fullName || user?.displayName || '');
-  const [phone, setPhone] = useState(defaultAddr?.phone || '');
+  const [fullName, setFullName] = useState(defaultAddr?.fullName || profile?.displayName || user?.displayName || '');
+  const [phone, setPhone] = useState(defaultAddr?.phone || profile?.phone || '');
+  const [customerEmail, setCustomerEmail] = useState(defaultAddr?.email || user?.email || '');
   const [line1, setLine1] = useState(defaultAddr?.line1 || '');
+  const [landmark, setLandmark] = useState(defaultAddr?.landmark || '');
   const [city, setCity] = useState(defaultAddr?.city || '');
   const [stateName, setStateName] = useState(defaultAddr?.state || '');
   const [postalCode, setPostalCode] = useState(defaultAddr?.postalCode || '');
+  const [addressLabel, setAddressLabel] = useState<'Residence' | 'Office' | 'Studio'>('Residence');
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+  const [shippingSpeed, setShippingSpeed] = useState<ShippingSpeed>('standard');
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
-  const [upiId, setUpiId] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [bankName, setBankName] = useState('HDFC Bank');
+  const [gatewayState, setGatewayState] = useState<GatewayFormState>({
+    paymentGateway: 'razorpay',
+    paymentMethod: 'upi',
+    upiMode: 'id',
+    upiApp: 'Google Pay',
+    upiId: '',
+    cardHolder: user?.displayName || '',
+    cardNumber: '',
+    cardExpiry: '',
+    cardCvv: '',
+    bankName: 'HDFC Bank',
+    walletProvider: 'Apple Pay',
+    walletHandle: '',
+    emiProvider: 'Simpl Pay Later',
+    emiTenure: '0m-15d',
+    emiPhone: '',
+  });
 
+  const [authChallengeOpen, setAuthChallengeOpen] = useState(false);
+  const [challengeOtp, setChallengeOtp] = useState('');
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setFullName((prev) => prev || user.displayName || profile?.displayName || '');
+      setCustomerEmail((prev) => prev || user.email || '');
+      setPhone((prev) => prev || profile?.phone || '');
+      setGatewayState((prev) => ({
+        ...prev,
+        cardHolder: prev.cardHolder || user.displayName || '',
+      }));
+    }
+  }, [user, profile]);
+
+  useEffect(() => {
+    if (defaultAddr && !line1) {
+      setFullName(defaultAddr.fullName);
+      setPhone(defaultAddr.phone);
+      setLine1(defaultAddr.line1);
+      setLandmark(defaultAddr.landmark || '');
+      setCity(defaultAddr.city);
+      setStateName(defaultAddr.state);
+      setPostalCode(defaultAddr.postalCode);
+    }
+  }, [defaultAddr, line1]);
 
   if (bag.length === 0) {
     return (
@@ -247,36 +315,44 @@ export function CheckoutPage() {
     );
   }
 
-  const handleCheckoutSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
+  const checkoutTotals = calculateBagTotals(bag, shippingSpeed);
+  const now = new Date();
+  const computeLatestDelivery = (speed: ShippingSpeed) =>
+    bag.reduce((latest, item) => {
+      const cat = CATALOG.find((p) => p.id === item.productId)?.category;
+      const candidate = calculateEstimatedDelivery(now, speed, cat);
+      return new Date(candidate.iso).getTime() >= new Date(latest.iso).getTime() ? candidate : latest;
+    }, calculateEstimatedDelivery(now, speed));
+  const estStandard = computeLatestDelivery('standard');
+  const estExpress = computeLatestDelivery('express');
+  const activeDelivery = shippingSpeed === 'express' ? estExpress : estStandard;
 
-    if (
-      fullName.trim().length < 2 ||
-      phone.trim().length < 7 ||
-      line1.trim().length < 4 ||
-      city.trim().length < 2 ||
-      stateName.trim().length < 2 ||
-      postalCode.trim().length < 4
-    ) {
-      setErrorMsg('Please complete all delivery address fields.');
-      return;
+  const updateGateway = (patch: Partial<GatewayFormState>) => {
+    setGatewayState((prev) => ({ ...prev, ...patch }));
+  };
+
+  const getPaymentSummaryText = (): string => {
+    switch (gatewayState.paymentMethod) {
+      case 'upi':
+        return gatewayState.upiMode === 'qr'
+          ? 'Instant UPI QR Scan'
+          : `${gatewayState.upiApp} (${gatewayState.upiId})`;
+      case 'card':
+        return `Card ending •••• ${gatewayState.cardNumber.replace(/\D/g, '').slice(-4)}`;
+      case 'netbanking':
+        return `NetBanking · ${gatewayState.bankName}`;
+      case 'wallet':
+        return `${gatewayState.walletProvider} (${gatewayState.walletHandle})`;
+      case 'emi':
+        return `${gatewayState.emiProvider} (${gatewayState.emiTenure})`;
+      default:
+        return 'Cash / UPI on Delivery';
     }
+  };
 
-    const payValidation = validatePaymentInput({
-      method: paymentMethod,
-      upiId,
-      cardNumber,
-      cardExpiry,
-      cardCvv,
-      bankName,
-    });
-    if (!payValidation.valid) {
-      setErrorMsg(payValidation.error || 'Please check your payment details.');
-      return;
-    }
-
+  const executeOrderSettlement = async () => {
     setProcessing(true);
+    setErrorMsg(null);
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (auth.currentUser) {
@@ -294,12 +370,28 @@ export function CheckoutPage() {
             size: b.size,
             quantity: b.quantity,
           })),
-          paymentMethod,
-          paymentDetails: { upiId, cardNumber, cardExpiry, cardCvv, bankName },
+          paymentGateway: gatewayState.paymentGateway,
+          paymentMethod: gatewayState.paymentMethod,
+          paymentDetails: {
+            upiMode: gatewayState.upiMode,
+            upiId: gatewayState.upiId,
+            cardHolder: gatewayState.cardHolder,
+            cardNumber: gatewayState.cardNumber,
+            cardExpiry: gatewayState.cardExpiry,
+            cardCvv: gatewayState.cardCvv,
+            bankName: gatewayState.bankName,
+            walletProvider: gatewayState.walletProvider,
+            walletHandle: gatewayState.walletHandle,
+            emiProvider: gatewayState.emiProvider,
+            emiPhone: gatewayState.emiPhone,
+          },
+          shippingSpeed,
           shippingAddress: {
             fullName: fullName.trim(),
             phone: phone.trim(),
+            email: customerEmail.trim(),
             line1: line1.trim(),
+            ...(landmark.trim() ? { landmark: landmark.trim() } : {}),
             city: city.trim(),
             state: stateName.trim(),
             postalCode: postalCode.trim(),
@@ -313,364 +405,509 @@ export function CheckoutPage() {
       }
 
       const verifiedOrder: CustomerOrder = payload.order;
+      if (saveNewAddress && user && savedAddresses.length === 0) {
+        await saveAddress({
+          label: addressLabel,
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          email: customerEmail.trim(),
+          line1: line1.trim(),
+          ...(landmark.trim() ? { landmark: landmark.trim() } : {}),
+          city: city.trim(),
+          state: stateName.trim(),
+          postalCode: postalCode.trim(),
+        }).catch(() => undefined);
+      }
+
       await saveOrder(verifiedOrder);
       await clearBag();
+      setAuthChallengeOpen(false);
       navigate(`/order/${verifiedOrder.id}`);
     } catch (err) {
+      setAuthChallengeOpen(false);
       setErrorMsg(err instanceof Error ? err.message : 'Checkout verification failed.');
     } finally {
       setProcessing(false);
     }
   };
 
+  const handleCheckoutSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!user) {
+      setErrorMsg('Please sign in or create an account in Step 1 before completing purchase.');
+      return;
+    }
+
+    const addrValidation = validateShippingAddress({
+      fullName,
+      phone,
+      email: customerEmail,
+      line1,
+      landmark,
+      city,
+      state: stateName,
+      postalCode,
+    });
+    if (!addrValidation.valid) {
+      setErrorMsg(addrValidation.error || 'Please complete all delivery address fields.');
+      return;
+    }
+
+    const payValidation = validatePaymentInput({
+      method: gatewayState.paymentMethod,
+      upiMode: gatewayState.upiMode,
+      upiId: gatewayState.upiId,
+      cardHolder: gatewayState.cardHolder,
+      cardNumber: gatewayState.cardNumber,
+      cardExpiry: gatewayState.cardExpiry,
+      cardCvv: gatewayState.cardCvv,
+      bankName: gatewayState.bankName,
+      walletProvider: gatewayState.walletProvider,
+      walletHandle: gatewayState.walletHandle,
+      emiProvider: gatewayState.emiProvider,
+      emiPhone: gatewayState.emiPhone,
+    });
+    if (!payValidation.valid) {
+      setErrorMsg(payValidation.error || 'Please check your payment details.');
+      return;
+    }
+
+    if (gatewayState.paymentMethod === 'cod') {
+      await executeOrderSettlement();
+      return;
+    }
+
+    setChallengeOtp('');
+    setAuthChallengeOpen(true);
+  };
+
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-10 sm:py-14">
       <div className="mb-8 pb-6 border-b border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Encrypted Checkout</p>
+          <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">
+            Authenticated Settlement
+          </p>
           <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
-            Beau Rivage Payment Gateway
+            Beau Rivage Checkout &amp; Gateways
           </h1>
         </div>
         <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
           <Lock className="w-3.5 h-3.5 text-[var(--text-primary)]" />
-          <span>256-bit verified server order settlement</span>
+          <span>256-bit verified settlement · Guaranteed delivery &amp; email confirmation</span>
         </div>
       </div>
 
-      <form onSubmit={handleCheckoutSubmit} autoComplete="off" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7 space-y-8">
-          {/* Step 1: Delivery Address */}
-          <section className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 space-y-5">
+      {/* Step Progress Indicator */}
+      <div className="grid grid-cols-3 gap-2 mb-8 text-xs">
+        {[
+          { short: '1. Sign In', step: '1. Account Sign In', active: true, done: Boolean(user) },
+          { short: '2. Address', step: '2. Delivery Address & Date', active: Boolean(user), done: false },
+          { short: '3. Gateways', step: '3. Payment Gateways', active: Boolean(user), done: false },
+        ].map((item) => (
+          <div
+            key={item.step}
+            className={`px-3 sm:px-4 py-2.5 border font-medium flex items-center justify-between gap-1 ${
+              item.done
+                ? 'border-[var(--accent-cognac)] bg-[var(--accent-cognac)] text-[#FBF8F3]'
+                : item.active
+                  ? 'border-[var(--text-primary)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <span className="sm:hidden truncate">{item.short}</span>
+            <span className="hidden sm:inline truncate">{item.step}</span>
+            {item.done && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+          </div>
+        ))}
+      </div>
+
+      {(() => {
+        const orderSummaryAside = (
+          <aside className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 space-y-5 sticky top-24">
             <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
-              1. Delivery Destination
+              Order Summary ({checkoutTotals.itemCount})
             </h2>
 
-            {savedAddresses.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {savedAddresses.map((addr) => (
-                  <button
-                    key={addr.id}
-                    type="button"
-                    onClick={() => {
-                      setFullName(addr.fullName);
-                      setPhone(addr.phone);
-                      setLine1(addr.line1);
-                      setCity(addr.city);
-                      setStateName(addr.state);
-                      setPostalCode(addr.postalCode);
-                    }}
-                    className="px-3 py-1.5 text-xs border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)] bg-[var(--bg-card)]"
-                  >
-                    Use {addr.label}: {addr.city}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="ship-name" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  Full Name
-                </label>
-                <input
-                  id="ship-name"
-                  type="text"
-                  autoComplete="off"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Recipient full name"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="ship-phone" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  Mobile Number
-                </label>
-                <input
-                  id="ship-phone"
-                  type="tel"
-                  autoComplete="off"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98XXXXXXXX"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="ship-line1" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                Street Address &amp; Suite
-              </label>
-              <input
-                id="ship-line1"
-                type="text"
-                autoComplete="off"
-                value={line1}
-                onChange={(e) => setLine1(e.target.value)}
-                placeholder="House / Flat, Street, Locality"
-                className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="ship-city" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  City
-                </label>
-                <input
-                  id="ship-city"
-                  type="text"
-                  autoComplete="off"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  placeholder="Mumbai"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="ship-state" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  State
-                </label>
-                <input
-                  id="ship-state"
-                  type="text"
-                  autoComplete="off"
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  placeholder="Maharashtra"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="ship-pin" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  PIN Code
-                </label>
-                <input
-                  id="ship-pin"
-                  type="text"
-                  autoComplete="off"
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                  placeholder="400001"
-                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)]"
-                />
-              </div>
-            </div>
-          </section>
-
-          {/* Step 2: Payment Gateway Options */}
-          <section className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 space-y-6">
-            <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
-              2. Select Payment Method
-            </h2>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[
-                { id: 'upi' as PaymentMethod, label: 'UPI', icon: Smartphone },
-                { id: 'card' as PaymentMethod, label: 'Card', icon: CreditCard },
-                { id: 'netbanking' as PaymentMethod, label: 'NetBanking', icon: Landmark },
-                { id: 'cod' as PaymentMethod, label: 'Cash on Delivery', icon: Truck },
-              ].map((m) => {
-                const Icon = m.icon;
-                const active = paymentMethod === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(m.id)}
-                    className={`p-3.5 border text-left transition-colors flex flex-col gap-2 ${
-                      active
-                        ? 'border-[var(--accent-cognac)] bg-[var(--bg-surface)] ring-1 ring-[var(--accent-cognac)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:border-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 text-[var(--accent-cognac)]" />
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {paymentMethod === 'upi' && (
-              <div className="space-y-3 pt-2">
-                <label htmlFor="pay-upi" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  UPI ID (GPay / PhonePe / BHIM)
-                </label>
-                <input
-                  id="pay-upi"
-                  type="text"
-                  autoComplete="off"
-                  value={upiId}
-                  onChange={(e) => setUpiId(e.target.value)}
-                  placeholder="yourname@okaxis"
-                  className="w-full px-3.5 py-3 text-sm border border-[var(--border-hairline)]"
-                />
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Instant zero-fee UPI settlement verified against Beau Rivage merchant gateway.
+            <div className="p-3.5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-start gap-2.5 text-xs">
+              <Calendar className="w-4 h-4 text-[var(--accent-cognac)] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-[var(--text-primary)]">
+                  Estimated Delivery: {activeDelivery.label}
+                </p>
+                <p className="text-[var(--text-secondary)] mt-0.5">
+                  Dispatched by {activeDelivery.dispatchByLabel} · Confirmation email &amp; review link sent immediately.
                 </p>
               </div>
-            )}
+            </div>
 
-            {paymentMethod === 'card' && (
-              <div className="space-y-4 pt-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="pay-card" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                    Card Number (Visa / Mastercard / RuPay)
-                  </label>
-                  <input
-                    id="pay-card"
-                    type="text"
-                    autoComplete="off"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    placeholder="4242 4242 4242 4242"
-                    className="w-full px-3.5 py-3 text-sm border border-[var(--border-hairline)] font-mono-tabular"
-                  />
+            <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+              {bag.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex justify-between gap-3 text-sm pb-3 border-b border-[var(--border-hairline)]/70"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-[var(--text-primary)] truncate">{item.name}</p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      Size {item.size} · Qty {item.quantity}
+                    </p>
+                  </div>
+                  <span className="font-mono-tabular shrink-0">{formatINR(item.price * item.quantity)}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+              ))}
+            </div>
+
+            <div className="space-y-2 text-sm pt-2">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Subtotal</span>
+                <span className="font-mono-tabular">{formatINR(checkoutTotals.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>{shippingSpeed === 'express' ? 'Express Priority Air' : 'Insured Courier'}</span>
+                <span className="font-mono-tabular">
+                  {checkoutTotals.shipping === 0 ? 'Complimentary' : formatINR(checkoutTotals.shipping)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>GST (5%)</span>
+                <span className="font-mono-tabular">{formatINR(checkoutTotals.tax)}</span>
+              </div>
+              <div className="flex justify-between pt-3 border-t border-[var(--border-hairline)] text-base font-semibold text-[var(--text-primary)]">
+                <span>Payable Total</span>
+                <span className="font-mono-tabular">{formatINR(checkoutTotals.total)}</span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={processing || !user}
+              className="w-full py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase disabled:opacity-50"
+            >
+              {!user
+                ? 'Sign In in Step 1 to Unlock Payment'
+                : processing
+                  ? 'Settling Payment & Sending Order Mail...'
+                  : gatewayState.paymentMethod === 'cod'
+                    ? `Confirm COD Order — ${formatINR(checkoutTotals.total)}`
+                    : `Pay Securely via ${gatewayState.paymentGateway.toUpperCase()} — ${formatINR(checkoutTotals.total)}`}
+            </button>
+          </aside>
+        );
+
+        if (!authReady) {
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 text-sm text-[var(--text-secondary)]">
+                Checking account session...
+              </div>
+              {orderSummaryAside}
+            </div>
+          );
+        }
+
+        if (!user) {
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-7 space-y-8">
+                <CheckoutAuthGate />
+              </div>
+              {orderSummaryAside}
+            </div>
+          );
+        }
+
+        return (
+          <form onSubmit={handleCheckoutSubmit} autoComplete="off" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-8">
+              {/* Signed-In Banner */}
+              <div className="bg-[var(--bg-card)] border border-[var(--accent-cognac)]/60 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="w-5 h-5 text-[var(--accent-cognac)] shrink-0" />
+                  <div>
+                    <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--accent-cognac)] font-semibold">
+                      1. Verified Member Account
+                    </p>
+                    <p className="text-sm font-medium text-[var(--text-primary)]">
+                      {user.displayName || 'Beau Rivage Client'} ({user.email})
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs text-[var(--text-secondary)]">
+                  Order mail &amp; review link will be sent here
+                </span>
+              </div>
+
+              {/* Step 2: Delivery Address & Speed */}
+              <section className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 space-y-5">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[var(--accent-cognac)]" />
+                    <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+                      2. Full Delivery Address &amp; Schedule
+                    </h2>
+                  </div>
+                </div>
+
+                {savedAddresses.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold tracking-[0.12em] uppercase text-[var(--text-secondary)]">
+                      Saved Addresses
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {savedAddresses.map((addr) => (
+                        <button
+                          key={addr.id}
+                          type="button"
+                          onClick={() => {
+                            setFullName(addr.fullName);
+                            setPhone(addr.phone);
+                            setLine1(addr.line1);
+                            setLandmark(addr.landmark || '');
+                            setCity(addr.city);
+                            setStateName(addr.state);
+                            setPostalCode(addr.postalCode);
+                          }}
+                          className="px-3.5 py-2 text-xs border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                        >
+                          {addr.label}: {addr.line1.slice(0, 22)}... ({addr.city})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="pay-exp" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                      Expiry (MM/YY)
+                    <label htmlFor="ship-name" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      Recipient Full Name
                     </label>
                     <input
-                      id="pay-exp"
+                      id="ship-name"
                       type="text"
                       autoComplete="off"
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      placeholder="09/28"
-                      className="w-full px-3.5 py-3 text-sm border border-[var(--border-hairline)] font-mono-tabular"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Recipient full name"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="pay-cvv" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                      CVV
+                    <label htmlFor="ship-phone" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      Mobile Number (10 Digits)
                     </label>
                     <input
-                      id="pay-cvv"
-                      type="password"
-                      autoComplete="new-password"
-                      value={cardCvv}
-                      onChange={(e) => setCardCvv(e.target.value)}
-                      placeholder="•••"
-                      className="w-full px-3.5 py-3 text-sm border border-[var(--border-hairline)] font-mono-tabular"
+                      id="ship-phone"
+                      type="tel"
+                      autoComplete="off"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98XXXXXXXX"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
                     />
                   </div>
                 </div>
-              </div>
-            )}
 
-            {paymentMethod === 'netbanking' && (
-              <div className="space-y-2 pt-2">
-                <label htmlFor="pay-bank" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
-                  Select Participating Bank
-                </label>
-                <select
-                  id="pay-bank"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className="w-full px-3.5 py-3 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
-                >
-                  <option value="HDFC Bank">HDFC Bank</option>
-                  <option value="ICICI Bank">ICICI Bank</option>
-                  <option value="State Bank of India">State Bank of India</option>
-                  <option value="Axis Bank">Axis Bank</option>
-                  <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
-                </select>
-              </div>
-            )}
-
-            {paymentMethod === 'cod' && (
-              <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] space-y-1.5">
-                <p className="font-semibold">Cash or UPI on Delivery</p>
-                <p className="text-[var(--text-secondary)]">
-                  Pay {formatINR(bagTotals.total)} at your doorstep. Complimentary courier applies on orders above ₹5,000.
-                </p>
-              </div>
-            )}
-
-            {errorMsg && (
-              <div
-                role="alert"
-                className="p-3.5 border border-[var(--accent-cognac)] bg-[var(--accent-cognac)]/10 text-xs text-[var(--accent-cognac)]"
-              >
-                {errorMsg}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right Summary */}
-        <aside className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 space-y-5 sticky top-24">
-          <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
-            Review Garments ({bagTotals.itemCount})
-          </h2>
-          <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-            {bag.map((item) => (
-              <div
-                key={item.id}
-                className="flex justify-between gap-3 text-sm pb-3 border-b border-[var(--border-hairline)]/70"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-[var(--text-primary)] truncate">{item.name}</p>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {item.colorName} · Size {item.size} · Qty {item.quantity}
-                  </p>
+                <div className="space-y-1.5">
+                  <label htmlFor="ship-email" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                    Email for Order Receipt, Delivery Date &amp; Review Mail
+                  </label>
+                  <input
+                    id="ship-email"
+                    type="email"
+                    autoComplete="off"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="client@domain.com"
+                    className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                  />
                 </div>
-                <span className="font-mono-tabular shrink-0">{formatINR(item.price * item.quantity)}</span>
-              </div>
-            ))}
-          </div>
 
-          <div className="space-y-2 text-sm pt-2">
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Subtotal</span>
-              <span className="font-mono-tabular">{formatINR(bagTotals.subtotal)}</span>
-            </div>
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>Courier Shipping</span>
-              <span className="font-mono-tabular">
-                {bagTotals.shipping === 0 ? 'Complimentary' : formatINR(bagTotals.shipping)}
-              </span>
-            </div>
-            <div className="flex justify-between text-[var(--text-secondary)]">
-              <span>GST (5%)</span>
-              <span className="font-mono-tabular">{formatINR(bagTotals.tax)}</span>
-            </div>
-            <div className="flex justify-between pt-3 border-t border-[var(--border-hairline)] text-base font-semibold text-[var(--text-primary)]">
-              <span>Payable Total</span>
-              <span className="font-mono-tabular">{formatINR(bagTotals.total)}</span>
-            </div>
-          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="ship-line1" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      House / Flat, Building &amp; Street
+                    </label>
+                    <input
+                      id="ship-line1"
+                      type="text"
+                      autoComplete="off"
+                      value={line1}
+                      onChange={(e) => setLine1(e.target.value)}
+                      placeholder="Flat 402, Sea Breeze Residency, Linking Rd"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="ship-landmark" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      Landmark / Area (Optional)
+                    </label>
+                    <input
+                      id="ship-landmark"
+                      type="text"
+                      autoComplete="off"
+                      value={landmark}
+                      onChange={(e) => setLandmark(e.target.value)}
+                      placeholder="Near South Courtyard"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                </div>
 
-          <button
-            type="submit"
-            disabled={processing}
-            className="w-full py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase disabled:opacity-60"
-          >
-            {processing
-              ? 'Verifying Payment...'
-              : paymentMethod === 'cod'
-                ? `Place COD Order — ${formatINR(bagTotals.total)}`
-                : `Pay Securely — ${formatINR(bagTotals.total)}`}
-          </button>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="ship-city" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      City
+                    </label>
+                    <input
+                      id="ship-city"
+                      type="text"
+                      autoComplete="off"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Mumbai"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="ship-state" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      State
+                    </label>
+                    <input
+                      id="ship-state"
+                      type="text"
+                      autoComplete="off"
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      placeholder="Maharashtra"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="ship-pin" className="block text-[11px] font-semibold tracking-[0.12em] uppercase">
+                      PIN Code
+                    </label>
+                    <input
+                      id="ship-pin"
+                      type="text"
+                      autoComplete="off"
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder="400001"
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                    />
+                  </div>
+                </div>
 
-          {!user && (
-            <p className="text-xs text-[var(--text-secondary)] text-center">
-              Want orders synced to your permanent account?{' '}
-              <button
-                type="button"
-                onClick={() => navigate('/auth')}
-                className="underline text-[var(--accent-cognac)]"
-              >
-                Sign in with Google
-              </button>
-            </p>
-          )}
-        </aside>
-      </form>
+                {/* Address Type + Save Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-2">
+                    {(['Residence', 'Office', 'Studio'] as const).map((lbl) => (
+                      <button
+                        key={lbl}
+                        type="button"
+                        onClick={() => setAddressLabel(lbl)}
+                        className={`px-3 py-1 text-xs border ${
+                          addressLabel === lbl
+                            ? 'border-[var(--accent-cognac)] bg-[var(--accent-cognac)] text-[#FBF8F3]'
+                            : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={saveNewAddress}
+                      onChange={(e) => setSaveNewAddress(e.target.checked)}
+                    />
+                    <span>Save delivery address to profile</span>
+                  </label>
+                </div>
+
+                {/* Courier Tier & Exact Delivery Dates */}
+                <div className="pt-4 border-t border-[var(--border-hairline)] space-y-2.5">
+                  <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--text-secondary)]">
+                    Choose Delivery Speed &amp; Delivery Date
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShippingSpeed('standard')}
+                      className={`p-3.5 border text-left transition-colors ${
+                        shippingSpeed === 'standard'
+                          ? 'border-[var(--accent-cognac)] bg-[var(--bg-surface)] ring-1 ring-[var(--accent-cognac)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-card)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          Insured Atelier Courier
+                        </span>
+                        <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-cognac)]">
+                          {checkoutTotals.subtotal >= 5000 ? 'Complimentary' : formatINR(199)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">
+                        Arrives by <strong className="text-[var(--text-primary)]">{estStandard.label}</strong>
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShippingSpeed('express')}
+                      className={`p-3.5 border text-left transition-colors ${
+                        shippingSpeed === 'express'
+                          ? 'border-[var(--accent-cognac)] bg-[var(--bg-surface)] ring-1 ring-[var(--accent-cognac)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-card)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          Express Priority Air
+                        </span>
+                        <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-cognac)]">
+                          {formatINR(299)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] mt-1">
+                        Arrives by <strong className="text-[var(--text-primary)]">{estExpress.label}</strong>
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Step 3: Multi-Gateway Payment Hub */}
+              <PaymentGatewaySection
+                totalAmount={checkoutTotals.total}
+                orderSummaryLabel={`BR-${bag.length}items`}
+                state={gatewayState}
+                onChange={updateGateway}
+                errorMsg={errorMsg}
+              />
+            </div>
+            {orderSummaryAside}
+          </form>
+        );
+      })()}
+
+      <PaymentAuthModal
+        open={authChallengeOpen}
+        totalAmount={checkoutTotals.total}
+        gateway={gatewayState.paymentGateway}
+        method={gatewayState.paymentMethod}
+        summaryText={getPaymentSummaryText()}
+        otpInput={challengeOtp}
+        onOtpChange={setChallengeOtp}
+        processing={processing}
+        onCancel={() => setAuthChallengeOpen(false)}
+        onConfirm={executeOrderSettlement}
+      />
     </main>
   );
 }
@@ -714,11 +951,11 @@ export function OrdersPage() {
                   Order {order.orderNumber}
                 </p>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {order.items.length} item(s) · Payment: {order.paymentMethod.toUpperCase()} (
+                  {order.items.length} item(s) · {(order.paymentGateway || 'razorpay').toUpperCase()} ({order.paymentMethod.toUpperCase()} ·{' '}
                   {order.paymentStatus === 'paid' ? 'Verified Paid' : 'COD Pending'})
                 </p>
-                <p className="text-xs text-[var(--accent-cognac)] capitalize">
-                  Status: {order.orderStatus} — Preparing Shipment
+                <p className="text-xs text-[var(--accent-cognac)]">
+                  Expected Delivery: {order.estimatedDeliveryLabel || 'Within 4 business days'}
                 </p>
               </div>
               <div className="flex items-center gap-4">
@@ -730,7 +967,7 @@ export function OrdersPage() {
                   onClick={() => navigate(`/order/${order.id}`)}
                   className="px-5 py-2.5 border border-[var(--text-primary)] text-[var(--text-primary)] text-xs font-medium tracking-[0.12em] uppercase hover:bg-[var(--bg-inverted)] hover:text-[var(--text-inverted)] transition-colors"
                 >
-                  View Receipt
+                  Receipt &amp; Review
                 </button>
               </div>
             </div>
@@ -742,8 +979,10 @@ export function OrdersPage() {
 }
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const { orders, navigate } = useStore();
+  const { orders, navigate, updateOrderEmailReceipt, showToast } = useStore();
   const order = orders.find((o) => o.id === orderId) || orders[0];
+  const [mailModalOpen, setMailModalOpen] = useState(false);
+  const [resending, setResending] = useState(false);
 
   if (!order) {
     return (
@@ -762,6 +1001,35 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     );
   }
 
+  const recipientEmail = order.customerEmail || order.shippingAddress.email || 'client@beaurivage.maison';
+  const deliveryHeadline = order.estimatedDeliveryLabel || 'Within 4 Business Days';
+
+  const handleResendMail = async () => {
+    setResending(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/orders/resend-email', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ order, recipientEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.sent) {
+        throw new Error(data.error || 'Could not resend email.');
+      }
+      updateOrderEmailReceipt(order.id, data.emailReceipt);
+      showToast(`Order & review mail sent to ${recipientEmail}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to send confirmation mail.');
+    } finally {
+      setResending(false);
+    }
+  };
+
   return (
     <main className="max-w-3xl mx-auto px-4 sm:px-8 py-12">
       <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 sm:p-10 space-y-8">
@@ -769,14 +1037,55 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           <CheckCircle2 className="w-8 h-8 text-[var(--accent-cognac)] shrink-0 mt-1" />
           <div className="space-y-1">
             <p className="text-xs tracking-[0.18em] uppercase text-[var(--accent-cognac)]">
-              Order Confirmed — Preparing Shipment
+              Order Confirmed — {order.paymentStatus === 'paid' ? 'Payment Settled' : 'Cash on Delivery'}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-medium text-[var(--text-primary)]">
               Receipt {order.orderNumber}
             </h1>
             <p className="font-mono-tabular text-xs text-[var(--text-secondary)]">
-              Payment Reference: {order.paymentReference} · {order.paymentMethod.toUpperCase()}
+              Gateway: {(order.paymentGateway || 'razorpay').toUpperCase()} · {order.paymentMethod.toUpperCase()} · Ref {order.paymentReference}
             </p>
+          </div>
+        </div>
+
+        {/* Guaranteed Delivery Date + Sent Confirmation Mail Banner */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--accent-cognac)] flex items-center gap-1.5">
+              <Truck className="w-3.5 h-3.5" /> Expected Delivery Date
+            </p>
+            <p className="text-base font-semibold text-[var(--text-primary)]">{deliveryHeadline}</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Dispatch by {order.dispatchByLabel || 'Within 24h'} ·{' '}
+              {order.shippingSpeed === 'express' ? 'Express Priority Air' : 'Insured Courier'}
+            </p>
+          </div>
+
+          <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
+            <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--accent-cognac)] flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5" /> Confirmation &amp; Review Mail
+            </p>
+            <p className="text-xs text-[var(--text-primary)] truncate">
+              Dispatched to <strong>{recipientEmail}</strong>
+            </p>
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setMailModalOpen(true)}
+                className="px-3 py-1.5 bg-[var(--bg-inverted)] text-[var(--text-inverted)] text-[11px] font-medium tracking-[0.1em] uppercase"
+              >
+                Open Sent Email
+              </button>
+              <button
+                type="button"
+                disabled={resending}
+                onClick={handleResendMail}
+                className="px-3 py-1.5 border border-[var(--border-hairline)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                <Send className="w-3 h-3" />
+                <span>{resending ? 'Sending...' : 'Resend'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -796,18 +1105,25 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           ))}
         </div>
 
-        {/* Items */}
+        {/* Items with Individual Delivery Dates */}
         <div className="space-y-3">
-          <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[var(--text-primary)]">Items</p>
+          <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[var(--text-primary)]">
+            Ordered Items ({order.items.length})
+          </p>
           {order.items.map((item, idx) => (
             <div
               key={`${item.productId}-${idx}`}
-              className="flex justify-between items-center text-sm py-2.5 border-b border-[var(--border-hairline)]/70"
+              className="flex justify-between items-start gap-4 text-sm py-3 border-b border-[var(--border-hairline)]/70"
             >
               <div>
                 <p className="font-medium text-[var(--text-primary)]">{item.name}</p>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {item.colorName} · Size {item.size} · Qty {item.quantity}
+                  Size {item.size} · Qty {item.quantity}
+                  {item.fabric ? ` · ${item.fabric}` : ''}
+                </p>
+                <p className="text-xs text-[var(--accent-cognac)] mt-1 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Delivery: {item.estimatedDeliveryLabel || deliveryHeadline}</span>
                 </p>
               </div>
               <span className="font-mono-tabular">{formatINR(item.price * item.quantity)}</span>
@@ -822,7 +1138,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               Delivery Address
             </p>
             <p className="font-medium text-[var(--text-primary)]">{order.shippingAddress.fullName}</p>
-            <p className="text-[var(--text-secondary)]">{order.shippingAddress.line1}</p>
+            <p className="text-[var(--text-secondary)]">
+              {order.shippingAddress.line1}
+              {order.shippingAddress.landmark ? `, ${order.shippingAddress.landmark}` : ''}
+            </p>
             <p className="text-[var(--text-secondary)]">
               {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.postalCode}
             </p>
@@ -854,6 +1173,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           </div>
         </div>
 
+        {/* Comprehensive Order & Item Review Section */}
+        <OrderReviewSection order={order} />
+
         <div className="pt-4 flex flex-wrap gap-3">
           <button
             type="button"
@@ -871,6 +1193,19 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           </button>
         </div>
       </div>
+
+      <OrderConfirmationMailModal
+        open={mailModalOpen}
+        order={order}
+        resending={resending}
+        onResend={handleResendMail}
+        onClose={() => setMailModalOpen(false)}
+        onJumpToReview={() => {
+          setMailModalOpen(false);
+          document.getElementById('review')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
     </main>
   );
 }
+

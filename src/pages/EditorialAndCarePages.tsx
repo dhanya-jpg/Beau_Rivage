@@ -277,8 +277,8 @@ export function FaqPage() {
       a: 'We partner directly with European and Japanese weavers and bypass wholesale intermediaries, keeping authentic cashmere, silk, and Belgian linen attainable.',
     },
     {
-      q: 'Do colour swatches show the actual garment shade?',
-      a: 'Yes. Selecting any colour swatch on a product card or detail page updates the garment preview and adds that exact colorway to your bag.',
+      q: 'How are textiles and mill origins verified?',
+      a: 'Every garment specification lists its exact weave weight and partner mill origin across Biella, Como, Normandy, Flanders, and Okayama.',
     },
     {
       q: 'Is my Google sign-in session kept permanent?',

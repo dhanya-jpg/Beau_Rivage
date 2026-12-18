@@ -5,12 +5,25 @@ import path from 'node:path';
 import express from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import nodemailer from 'nodemailer';
 import { CATALOG } from './src/data/catalog.ts';
+import type {
+  CustomerOrder,
+  CustomerOrderItem,
+  EmailReceiptSummary,
+  PaymentGatewayBrand,
+  PaymentMethod,
+  ProductReview,
+  ShippingSpeed,
+} from './src/types/fashion.ts';
 import {
+  buildOrderEmailPayload,
   calculateBagTotals,
+  calculateEstimatedDelivery,
   DEFAULT_FILTERS,
   filterAndSortProducts,
   validatePaymentInput,
+  validateShippingAddress,
 } from './src/utils/catalogLogic.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -38,13 +51,113 @@ if (firebaseProjectId) {
   }
 }
 
+const serverReviews: ProductReview[] = [];
+
+async function verifyBearerUser(req: express.Request): Promise<{
+  uid: string;
+  email?: string;
+  name?: string;
+} | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  if (!firebaseProjectId) {
+    return null;
+  }
+
+  try {
+    const decoded = await getAuth().verifyIdToken(token);
+    return {
+      uid: decoded.uid,
+      email: typeof decoded.email === 'string' ? decoded.email : undefined,
+      name: typeof decoded.name === 'string' ? decoded.name : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function dispatchTransactionalEmail(
+  recipientEmail: string,
+  subject: string,
+  htmlContent: string,
+  textContent: string
+): Promise<EmailReceiptSummary> {
+  const sentAtIso = new Date().toISOString();
+  const messageId = `<br-${crypto.randomBytes(6).toString('hex')}@beaurivage.maison>`;
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.trim();
+  const smtpPort = Number(process.env.SMTP_PORT) || 587;
+  const mailFrom = process.env.MAIL_FROM?.trim() || 'Beau Rivage Maison <concierge@beaurivage.maison>';
+
+  if (smtpHost && smtpUser && smtpPass) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 6000,
+      });
+      const info = await transporter.sendMail({
+        from: mailFrom,
+        to: recipientEmail,
+        subject,
+        text: textContent,
+        html: htmlContent,
+      });
+      return {
+        sentTo: recipientEmail,
+        subject,
+        deliveryMode: 'smtp',
+        messageId: info.messageId || messageId,
+        htmlContent,
+        textContent,
+        sentAtIso,
+      };
+    } catch (err) {
+      console.warn('Configured SMTP send failed, returning confirmation mail archive:', err);
+    }
+  }
+
+  return {
+    sentTo: recipientEmail,
+    subject,
+    deliveryMode: 'inbox_preview',
+    messageId,
+    htmlContent,
+    textContent,
+    sentAtIso,
+  };
+}
+
+function resolveAppOrigin(req: express.Request): string {
+  const envUrl = process.env.APP_URL?.trim();
+  if (envUrl && /^https?:\/\//i.test(envUrl)) {
+    return envUrl.replace(/\/+$/, '');
+  }
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`;
+  return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
+}
+
 async function createServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, brand: 'Beau Rivage', timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      brand: 'Beau Rivage',
+      smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.get('/api/catalog', (req, res) => {
@@ -63,41 +176,52 @@ async function createServer() {
 
   app.post('/api/payments/verify', async (req, res) => {
     try {
-      const { items, paymentMethod, paymentDetails, shippingAddress } = req.body ?? {};
-
-      // Optional Firebase ID token verification when authenticated
-      let verifiedUid = 'guest';
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ') && firebaseProjectId) {
-        const token = authHeader.slice(7).trim();
-        if (token) {
-          try {
-            const decoded = await getAuth().verifyIdToken(token);
-            verifiedUid = decoded.uid;
-          } catch {
-            res.status(401).json({ error: 'Authentication token is invalid or expired.' });
-            return;
-          }
-        }
+      const authUser = await verifyBearerUser(req);
+      if (firebaseProjectId && !authUser) {
+        res.status(401).json({ error: 'Please sign in or create an account before completing your purchase.' });
+        return;
       }
+
+      const {
+        items,
+        paymentGateway = 'razorpay',
+        paymentMethod,
+        paymentDetails,
+        shippingAddress,
+        shippingSpeed = 'standard',
+      } = req.body ?? {};
 
       if (!Array.isArray(items) || items.length === 0 || items.length > 30) {
         res.status(400).json({ error: 'Shopping bag must contain between 1 and 30 items.' });
         return;
       }
 
-      if (!['upi', 'card', 'netbanking', 'cod'].includes(paymentMethod)) {
-        res.status(400).json({ error: 'Unsupported payment method.' });
+      const allowedGateways: PaymentGatewayBrand[] = ['razorpay', 'stripe', 'cashfree'];
+      const normalizedGateway: PaymentGatewayBrand = allowedGateways.includes(paymentGateway)
+        ? paymentGateway
+        : 'razorpay';
+
+      const allowedMethods: PaymentMethod[] = ['upi', 'card', 'netbanking', 'wallet', 'emi', 'cod'];
+      if (!allowedMethods.includes(paymentMethod)) {
+        res.status(400).json({ error: 'Unsupported payment method selected.' });
         return;
       }
 
+      const normalizedSpeed: ShippingSpeed = shippingSpeed === 'express' ? 'express' : 'standard';
+
       const paymentCheck = validatePaymentInput({
         method: paymentMethod,
+        upiMode: paymentDetails?.upiMode,
         upiId: paymentDetails?.upiId,
+        cardHolder: paymentDetails?.cardHolder,
         cardNumber: paymentDetails?.cardNumber,
         cardExpiry: paymentDetails?.cardExpiry,
         cardCvv: paymentDetails?.cardCvv,
         bankName: paymentDetails?.bankName,
+        walletProvider: paymentDetails?.walletProvider,
+        walletHandle: paymentDetails?.walletHandle,
+        emiProvider: paymentDetails?.emiProvider,
+        emiPhone: paymentDetails?.emiPhone,
       });
 
       if (!paymentCheck.valid) {
@@ -105,27 +229,35 @@ async function createServer() {
         return;
       }
 
-      // Validate shipping address
       const addr = shippingAddress ?? {};
-      const requiredStrings = ['fullName', 'phone', 'line1', 'city', 'state', 'postalCode'];
-      for (const field of requiredStrings) {
-        if (typeof addr[field] !== 'string' || addr[field].trim().length < 2) {
-          res.status(400).json({ error: `Invalid shipping field: ${field}` });
-          return;
-        }
+      const customerEmail =
+        typeof addr.email === 'string' && addr.email.trim()
+          ? addr.email.trim()
+          : authUser?.email || '';
+
+      const addressCheck = validateShippingAddress({
+        fullName: addr.fullName,
+        phone: addr.phone,
+        email: customerEmail,
+        line1: addr.line1,
+        landmark: addr.landmark,
+        city: addr.city,
+        state: addr.state,
+        postalCode: addr.postalCode,
+      });
+
+      if (!addressCheck.valid) {
+        res.status(400).json({ error: addressCheck.error || 'Invalid shipping address.' });
+        return;
       }
 
-      // Recompute canonical item prices on server
-      const canonicalItems: {
-        productId: string;
-        slug: string;
-        name: string;
-        colorName: string;
-        colorHex: string;
-        size: string;
-        price: number;
-        quantity: number;
-      }[] = [];
+      const now = new Date();
+      const orderDelivery = calculateEstimatedDelivery(now, normalizedSpeed);
+
+      // Recompute canonical item prices & individual delivery dates on server
+      const canonicalItems: CustomerOrderItem[] = [];
+      let latestDeliveryIso = orderDelivery.iso;
+      let latestDeliveryLabel = orderDelivery.label;
 
       for (const rawItem of items) {
         const product = CATALOG.find((p) => p.id === rawItem?.productId);
@@ -144,55 +276,204 @@ async function createServer() {
           typeof rawItem?.size === 'string' && rawItem.size.trim()
             ? rawItem.size.trim().slice(0, 16)
             : product.sizes[0];
+        const itemDelivery = calculateEstimatedDelivery(now, normalizedSpeed, product.category);
+        if (new Date(itemDelivery.iso).getTime() >= new Date(latestDeliveryIso).getTime()) {
+          latestDeliveryIso = itemDelivery.iso;
+          latestDeliveryLabel = itemDelivery.label;
+        }
 
         canonicalItems.push({
           productId: product.id,
           slug: product.slug,
           name: product.name,
+          category: product.category,
+          fabric: product.fabric,
+          imageUrl: product.imageUrl,
           colorName: variant.name,
           colorHex: variant.hex,
           size,
           price: product.price,
           quantity: qty,
+          estimatedDeliveryDate: itemDelivery.iso,
+          estimatedDeliveryLabel: itemDelivery.label,
         });
       }
 
-      const totals = calculateBagTotals(canonicalItems);
+      const totals = calculateBagTotals(canonicalItems, normalizedSpeed);
       const randomHex = crypto.randomBytes(4).toString('hex').toUpperCase();
       const orderId = `ord_${Date.now()}_${randomHex.toLowerCase()}`;
       const orderNumber = `BR-${new Date().getFullYear()}-${randomHex}`;
+      const gatewayCode = normalizedGateway.slice(0, 3).toUpperCase();
       const paymentReference =
-        paymentMethod === 'cod' ? `COD-${randomHex}` : `PAY-BR-${randomHex}`;
+        paymentMethod === 'cod'
+          ? `COD-${gatewayCode}-${randomHex}`
+          : `${gatewayCode}-${paymentMethod.toUpperCase()}-${randomHex}`;
+
+      const verifiedOrder: CustomerOrder = {
+        id: orderId,
+        orderNumber,
+        userId: authUser?.uid || 'verified-client',
+        customerEmail: customerEmail.slice(0, 120),
+        paymentGateway: normalizedGateway,
+        paymentMethod,
+        paymentStatus: paymentMethod === 'cod' ? 'cod_pending' : 'paid',
+        paymentReference,
+        orderStatus: 'confirmed',
+        shippingSpeed: normalizedSpeed,
+        estimatedDeliveryDate: latestDeliveryIso,
+        estimatedDeliveryLabel: latestDeliveryLabel,
+        dispatchByLabel: orderDelivery.dispatchByLabel,
+        subtotal: totals.subtotal,
+        shipping: totals.shipping,
+        tax: totals.tax,
+        total: totals.total,
+        items: canonicalItems,
+        shippingAddress: {
+          fullName: addr.fullName.trim().slice(0, 80),
+          phone: addr.phone.trim().slice(0, 20),
+          email: customerEmail.slice(0, 120),
+          line1: addr.line1.trim().slice(0, 160),
+          ...(typeof addr.landmark === 'string' && addr.landmark.trim()
+            ? { landmark: addr.landmark.trim().slice(0, 100) }
+            : {}),
+          city: addr.city.trim().slice(0, 60),
+          state: addr.state.trim().slice(0, 60),
+          postalCode: addr.postalCode.trim().slice(0, 16),
+        },
+        createdAtIso: now.toISOString(),
+      };
+
+      const emailPayload = buildOrderEmailPayload(
+        verifiedOrder,
+        customerEmail,
+        resolveAppOrigin(req)
+      );
+      const emailReceipt = await dispatchTransactionalEmail(
+        customerEmail,
+        emailPayload.subject,
+        emailPayload.htmlContent,
+        emailPayload.textContent
+      );
+      verifiedOrder.emailReceipt = emailReceipt;
 
       res.json({
         verified: true,
-        order: {
-          id: orderId,
-          orderNumber,
-          userId: verifiedUid,
-          paymentMethod,
-          paymentStatus: paymentMethod === 'cod' ? 'cod_pending' : 'paid',
-          paymentReference,
-          orderStatus: 'confirmed',
-          subtotal: totals.subtotal,
-          shipping: totals.shipping,
-          tax: totals.tax,
-          total: totals.total,
-          items: canonicalItems,
-          shippingAddress: {
-            fullName: addr.fullName.trim().slice(0, 80),
-            phone: addr.phone.trim().slice(0, 20),
-            line1: addr.line1.trim().slice(0, 160),
-            city: addr.city.trim().slice(0, 60),
-            state: addr.state.trim().slice(0, 60),
-            postalCode: addr.postalCode.trim().slice(0, 16),
-          },
-          createdAtIso: new Date().toISOString(),
-        },
+        order: verifiedOrder,
       });
     } catch (error) {
       console.error('Payment verification error:', error);
       res.status(500).json({ error: 'Unable to process payment verification.' });
+    }
+  });
+
+  app.post('/api/orders/resend-email', async (req, res) => {
+    try {
+      const authUser = await verifyBearerUser(req);
+      if (firebaseProjectId && !authUser) {
+        res.status(401).json({ error: 'Authentication required to resend order confirmation mail.' });
+        return;
+      }
+
+      const { order, recipientEmail } = req.body ?? {};
+      if (!order || typeof order !== 'object' || !Array.isArray(order.items) || !order.orderNumber) {
+        res.status(400).json({ error: 'Valid order payload required.' });
+        return;
+      }
+
+      const targetEmail =
+        typeof recipientEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
+          ? recipientEmail.trim().slice(0, 120)
+          : authUser?.email || order.customerEmail || '';
+      if (!targetEmail) {
+        res.status(400).json({ error: 'Recipient email address is required.' });
+        return;
+      }
+
+      const safeOrder: CustomerOrder = {
+        ...order,
+        userId: authUser?.uid || String(order.userId || ''),
+        customerEmail: targetEmail,
+      };
+      const payload = buildOrderEmailPayload(safeOrder, targetEmail, resolveAppOrigin(req));
+      const emailReceipt = await dispatchTransactionalEmail(
+        targetEmail,
+        payload.subject,
+        payload.htmlContent,
+        payload.textContent
+      );
+      res.json({ sent: true, emailReceipt });
+    } catch (error) {
+      console.error('Resend order email error:', error);
+      res.status(500).json({ error: 'Unable to resend order email.' });
+    }
+  });
+
+  app.get('/api/reviews', (req, res) => {
+    const productId = typeof req.query.productId === 'string' ? req.query.productId : '';
+    const filtered = productId
+      ? serverReviews.filter((r) => r.productId === productId)
+      : serverReviews;
+    res.json({ reviews: filtered.slice(0, 50) });
+  });
+
+  app.post('/api/reviews', async (req, res) => {
+    try {
+      const authUser = await verifyBearerUser(req);
+      if (firebaseProjectId && !authUser) {
+        res.status(401).json({ error: 'Please sign in before submitting a review.' });
+        return;
+      }
+
+      const { reviews } = req.body ?? {};
+      if (!Array.isArray(reviews) || reviews.length === 0 || reviews.length > 20) {
+        res.status(400).json({ error: 'Submit at least 1 product review.' });
+        return;
+      }
+
+      const saved: ProductReview[] = [];
+      for (const raw of reviews) {
+        const rating = Number(raw?.rating);
+        const craftsmanshipRating = Number(raw?.craftsmanshipRating ?? rating);
+        const packagingRating = Number(raw?.packagingRating ?? rating);
+        const deliveryRating = Number(raw?.deliveryRating ?? rating);
+        const fitFeedback = ['runs-small', 'true-to-size', 'relaxed'].includes(raw?.fitFeedback)
+          ? raw.fitFeedback
+          : 'true-to-size';
+        const headline = typeof raw?.headline === 'string' ? raw.headline.trim().slice(0, 120) : '';
+        const comment = typeof raw?.comment === 'string' ? raw.comment.trim().slice(0, 1200) : '';
+        const productId = typeof raw?.productId === 'string' ? raw.productId.trim() : '';
+        const product = CATALOG.find((p) => p.id === productId);
+
+        if (!product || rating < 1 || rating > 5 || headline.length < 2 || comment.length < 4) {
+          res.status(400).json({ error: 'Complete star rating, headline, and comment for each reviewed item.' });
+          return;
+        }
+
+        const record: ProductReview = {
+          id: `rev_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+          productId: product.id,
+          productName: product.name,
+          orderId: String(raw?.orderId || '').slice(0, 80),
+          orderNumber: String(raw?.orderNumber || '').slice(0, 40),
+          userId: authUser?.uid || String(raw?.userId || 'client'),
+          authorName: (authUser?.name || String(raw?.authorName || 'Verified Client')).slice(0, 80),
+          rating: Math.round(rating),
+          fitFeedback,
+          headline,
+          comment,
+          craftsmanshipRating: Math.min(5, Math.max(1, Math.round(craftsmanshipRating))),
+          packagingRating: Math.min(5, Math.max(1, Math.round(packagingRating))),
+          deliveryRating: Math.min(5, Math.max(1, Math.round(deliveryRating))),
+          createdAtIso: new Date().toISOString(),
+        };
+        serverReviews.unshift(record);
+        saved.push(record);
+      }
+
+      res.json({ saved: true, reviews: saved });
+    } catch (error) {
+      console.error('Review submit error:', error);
+      res.status(500).json({ error: 'Unable to save review.' });
     }
   });
 
@@ -217,3 +498,4 @@ async function createServer() {
 }
 
 createServer();
+

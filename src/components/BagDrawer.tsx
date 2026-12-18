@@ -6,6 +6,7 @@ import { GarmentStudioPlate } from './GarmentStudioPlate';
 
 export function BagDrawer() {
   const {
+    user,
     bag,
     bagTotals,
     bagDrawerOpen,
@@ -98,14 +99,9 @@ export function BagDrawer() {
                     <GarmentStudioPlate
                       imageUrl={photoUrl}
                       silhouette={item.silhouette}
-                      color={{
-                        name: item.colorName,
-                        hex: item.colorHex,
-                        secondaryHex: item.secondaryHex,
-                        buttonHex: item.buttonHex,
-                      }}
                       productName={item.name}
-                      isDefaultColor={false}
+                      sizeVariant="thumb"
+                      priority
                     />
                   </div>
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -130,14 +126,8 @@ export function BagDrawer() {
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-xs text-[var(--text-secondary)] mt-0.5 flex items-center gap-1.5">
-                        <span
-                          className="inline-block w-2.5 h-2.5 rounded-full border border-[var(--text-primary)]/20"
-                          style={{ backgroundColor: item.colorHex }}
-                        />
-                        <span>{item.colorName}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>Size {item.size}</span>
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                        Size {item.size}
                       </p>
                     </div>
 
@@ -217,7 +207,7 @@ export function BagDrawer() {
                 }}
                 className="py-3 bg-[var(--accent-cognac)] text-[#FBF8F3] text-xs font-medium tracking-[0.12em] uppercase hover:bg-[var(--accent-cognac-hover)] transition-colors"
               >
-                Checkout
+                {user ? 'Checkout' : 'Sign In & Buy'}
               </button>
             </div>
           </div>

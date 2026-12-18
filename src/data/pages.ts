@@ -263,9 +263,9 @@ export const PAGE_DIRECTORY: PageMeta[] = [
 
   // Shopping & Account (7 -> Total 36+ static routes + dynamic /product/:slug & /order/:id)
   { path: '/shop', title: 'Complete Collection', eyebrow: 'Catalogue', description: 'Explore every garment, footwear piece, and leather accessory.', group: 'department' },
-  { path: '/search', title: 'Search & Style Discovery', eyebrow: 'Discovery', description: 'Find silhouettes by fabric, aesthetic, color, or budget.', group: 'department' },
+  { path: '/search', title: 'Search & Style Discovery', eyebrow: 'Discovery', description: 'Find silhouettes by fabric, aesthetic, niche, or budget.', group: 'department' },
   { path: '/wishlist', title: 'Saved Wishlist', eyebrow: 'Curated Picks', description: 'Pieces you have reserved for consideration.', group: 'account' },
-  { path: '/bag', title: 'Shopping Bag', eyebrow: 'Your Selection', description: 'Review garments, sizes, and selected colorways before checkout.', group: 'account' },
+  { path: '/bag', title: 'Shopping Bag', eyebrow: 'Your Selection', description: 'Review garments, sizes, and quantities before checkout.', group: 'account' },
   { path: '/checkout', title: 'Secure Payment Gateway', eyebrow: 'Checkout', description: 'Encrypted UPI, Card, NetBanking, or verified Cash on Delivery.', group: 'account' },
   { path: '/orders', title: 'Order History & Tracking', eyebrow: 'Your Orders', description: 'Real-time shipment status and verified receipts.', group: 'account' },
   { path: '/auth', title: 'Sign In or Create Account', eyebrow: 'Maison Membership', description: 'Permanent synchronized access across bag, wishlist, and order receipts.', group: 'account' },

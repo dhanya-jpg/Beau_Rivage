@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Heart, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/fashion';
@@ -7,12 +7,12 @@ import { GarmentStudioPlate } from './GarmentStudioPlate';
 
 interface ProductCardProps {
   product: Product;
+  priority?: boolean;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, priority = false }: ProductCardProps) {
   const { navigate, addToBag, toggleWishlist, isWishlisted } = useStore();
-  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
-  const activeColor = product.colors[selectedColorIdx] || product.colors[0];
+  const primaryColor = product.colors[0];
   const wishlisted = isWishlisted(product.id);
 
   const handleOpenProduct = () => {
@@ -24,16 +24,16 @@ export function ProductCard({ product }: ProductCardProps) {
     const defaultSize = product.sizes.includes('M')
       ? 'M'
       : product.sizes[Math.floor(product.sizes.length / 2)] || product.sizes[0];
-    addToBag(product, activeColor, defaultSize, 1);
+    addToBag(product, primaryColor, defaultSize, 1);
   };
 
   const handleWishlist = (e: React.MouseEvent) => {
     e.stopPropagation();
-    toggleWishlist(product, activeColor.name);
+    toggleWishlist(product);
   };
 
   return (
-    <article className="group flex flex-col bg-[var(--bg-card)] border border-[var(--border-hairline)] transition-colors duration-200 hover:border-[var(--accent-cognac)]">
+    <article className="br-card-perf group flex flex-col bg-[var(--bg-card)] border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)]">
       {/* Studio Garment Visual */}
       <div
         data-cursor="view"
@@ -48,9 +48,9 @@ export function ProductCard({ product }: ProductCardProps) {
           <GarmentStudioPlate
             imageUrl={product.imageUrl}
             silhouette={product.silhouette}
-            color={activeColor}
             productName={product.name}
-            isDefaultColor={selectedColorIdx === 0}
+            sizeVariant="card"
+            priority={priority}
           />
         </button>
 
@@ -79,8 +79,8 @@ export function ProductCard({ product }: ProductCardProps) {
         <button
           type="button"
           onClick={handleQuickAdd}
-          aria-label={`Quick add ${product.name} in ${activeColor.name}`}
-          className="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 bg-[#161210] text-[#FBF8F3] hover:bg-[var(--accent-cognac)] px-3 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase flex items-center gap-1.5"
+          aria-label={`Quick add ${product.name}`}
+          className="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-150 bg-[#161210] text-[#FBF8F3] hover:bg-[var(--accent-cognac)] px-3 py-1.5 text-[11px] font-medium tracking-[0.1em] uppercase flex items-center gap-1.5"
         >
           <ShoppingBag className="w-3.5 h-3.5" />
           <span>Quick Add</span>
@@ -105,32 +105,7 @@ export function ProductCard({ product }: ProductCardProps) {
             {product.name}
           </button>
 
-          {/* Working Interactive Color Swatches */}
-          <div className="pt-1 flex items-center gap-2" role="group" aria-label={`Color options for ${product.name}`}>
-            {product.colors.map((variant, idx) => {
-              const isSelected = idx === selectedColorIdx;
-              return (
-                <button
-                  key={variant.name}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedColorIdx(idx);
-                  }}
-                  title={variant.name}
-                  aria-label={`Select color ${variant.name} for ${product.name}`}
-                  aria-pressed={isSelected}
-                  className={`w-5 h-5 rounded-full border transition-transform ${
-                    isSelected
-                      ? 'ring-2 ring-[var(--accent-cognac)] ring-offset-2 ring-offset-[var(--bg-card)] scale-110 border-[var(--text-primary)]/50'
-                      : 'border-[var(--text-primary)]/25 hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: variant.hex }}
-                />
-              );
-            })}
-            <span className="text-[11px] text-[var(--text-secondary)] truncate ml-1">{activeColor.name}</span>
-          </div>
+          <p className="text-xs text-[var(--text-secondary)] line-clamp-1">{product.subtitle}</p>
         </div>
 
         {/* Price Row */}

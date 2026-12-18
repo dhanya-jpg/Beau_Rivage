@@ -34,7 +34,9 @@ import type {
   BagLineItem,
   ColorVariant,
   CustomerOrder,
+  EmailReceiptSummary,
   Product,
+  ProductReview,
   ShippingAddress,
 } from '../types/fashion';
 import { buildBagItemId, calculateBagTotals, type BagTotals } from '../utils/catalogLogic';
@@ -52,6 +54,8 @@ interface StoreContextValue {
   currentPath: string;
   currentSearch: string;
   navigate: (to: string) => void;
+  postAuthRedirect: string | null;
+  setPostAuthRedirect: (path: string | null) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   user: User | null;
@@ -63,6 +67,7 @@ interface StoreContextValue {
   setBagDrawerOpen: (open: boolean) => void;
   wishlistIds: string[];
   orders: CustomerOrder[];
+  reviews: ProductReview[];
   savedAddresses: (ShippingAddress & { id: string; label: string; isDefault: boolean })[];
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -77,6 +82,8 @@ interface StoreContextValue {
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   saveOrder: (order: CustomerOrder) => Promise<void>;
+  updateOrderEmailReceipt: (orderId: string, emailReceipt: EmailReceiptSummary) => void;
+  submitOrderReviews: (reviews: Omit<ProductReview, 'id' | 'createdAtIso'>[]) => Promise<ProductReview[]>;
   saveAddress: (address: ShippingAddress & { label: string }) => Promise<void>;
   updateStylePreference: (style: string, phone?: string) => Promise<void>;
 }
@@ -86,6 +93,8 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 const GUEST_BAG_KEY = 'br_guest_bag_v1';
 const GUEST_WISHLIST_KEY = 'br_guest_wishlist_v1';
 const GUEST_ORDERS_KEY = 'br_guest_orders_v1';
+const REVIEWS_CACHE_KEY = 'br_reviews_v1';
+const ORDER_EMAIL_CACHE_KEY = 'br_order_emails_v1';
 const THEME_KEY = 'br_theme';
 
 function readLocalJson<T>(key: string, fallback: T): T {
@@ -128,6 +137,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [postAuthRedirect, setPostAuthRedirect] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [bag, setBag] = useState<BagLineItem[]>(() => readLocalJson(GUEST_BAG_KEY, []));
   const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
@@ -135,6 +145,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
   const [orders, setOrders] = useState<CustomerOrder[]>(() =>
     readLocalJson(GUEST_ORDERS_KEY, [])
+  );
+  const [reviews, setReviews] = useState<ProductReview[]>(() =>
+    readLocalJson(REVIEWS_CACHE_KEY, [])
   );
   const [savedAddresses, setSavedAddresses] = useState<
     (ShippingAddress & { id: string; label: string; isDefault: boolean })[]
@@ -226,7 +239,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     // Load Bag, Wishlist, Addresses, and Orders in parallel
     try {
-      const [bagSnap, wishSnap, addrSnap, orderSnap] = await Promise.all([
+      const [bagSnap, wishSnap, addrSnap, orderSnap, reviewSnap] = await Promise.all([
         getDocs(query(collection(db, `users/${uid}/bag`), limit(30))),
         getDocs(query(collection(db, `users/${uid}/wishlist`), limit(50))),
         getDocs(query(collection(db, `users/${uid}/addresses`), limit(10))),
@@ -235,6 +248,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             collection(db, `users/${uid}/orders`),
             orderBy('createdAt', 'desc'),
             limit(25)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, `users/${uid}/reviews`),
+            orderBy('createdAt', 'desc'),
+            limit(40)
           )
         ),
       ]);
@@ -292,6 +312,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           ...(d.data() as ShippingAddress & { label: string; isDefault: boolean }),
         }))
       );
+      const cachedEmails = readLocalJson<Record<string, EmailReceiptSummary>>(
+        ORDER_EMAIL_CACHE_KEY,
+        {}
+      );
       setOrders(
         orderSnap.docs.map((d) => {
           const data = d.data();
@@ -299,20 +323,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             id: d.id,
             orderNumber: data.orderNumber,
             userId: data.userId,
+            customerEmail: data.customerEmail,
+            paymentGateway: data.paymentGateway,
             paymentMethod: data.paymentMethod,
             paymentStatus: data.paymentStatus,
             paymentReference: data.paymentReference,
             orderStatus: data.orderStatus,
+            shippingSpeed: data.shippingSpeed,
+            estimatedDeliveryDate: data.estimatedDeliveryDate,
+            estimatedDeliveryLabel: data.estimatedDeliveryLabel,
+            dispatchByLabel: data.dispatchByLabel,
             subtotal: data.subtotal,
             shipping: data.shipping,
             tax: data.tax,
             total: data.total,
             items: data.items,
             shippingAddress: data.shippingAddress,
+            emailReceipt: cachedEmails[d.id],
             createdAtIso: data.createdAt?.toDate?.()?.toISOString?.() || new Date().toISOString(),
           };
         })
       );
+      const remoteReviews: ProductReview[] = reviewSnap.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          productId: data.productId,
+          productName: data.productName,
+          orderId: data.orderId,
+          orderNumber: data.orderNumber,
+          userId: data.userId,
+          authorName: data.authorName,
+          rating: data.rating,
+          fitFeedback: data.fitFeedback,
+          headline: data.headline,
+          comment: data.comment,
+          craftsmanshipRating: data.craftsmanshipRating,
+          packagingRating: data.packagingRating,
+          deliveryRating: data.deliveryRating,
+          createdAtIso: data.createdAt?.toDate?.()?.toISOString?.() || new Date().toISOString(),
+        };
+      });
+      if (remoteReviews.length > 0) {
+        setReviews((prev) => {
+          const map = new Map<string, ProductReview>();
+          for (const r of [...remoteReviews, ...prev]) map.set(r.id, r);
+          const merged = Array.from(map.values());
+          window.localStorage.setItem(REVIEWS_CACHE_KEY, JSON.stringify(merged));
+          return merged;
+        });
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, `users/${uid}`);
     }
@@ -367,7 +427,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         : [nextItem, ...bag];
       setBag(nextBag);
       setBagDrawerOpen(true);
-      showToast(`Added ${product.name} (${color.name}, ${size}) to bag`);
+      showToast(`Added ${product.name} (Size ${size}) to bag`);
 
       if (user && user.emailVerified) {
         const path = `users/${user.uid}/bag/${itemId}`;
@@ -534,16 +594,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async (order: CustomerOrder) => {
       const nextOrders = [order, ...orders];
       setOrders(nextOrders);
+      if (order.emailReceipt) {
+        const cached = readLocalJson<Record<string, EmailReceiptSummary>>(ORDER_EMAIL_CACHE_KEY, {});
+        cached[order.id] = order.emailReceipt;
+        window.localStorage.setItem(ORDER_EMAIL_CACHE_KEY, JSON.stringify(cached));
+      }
       if (user && user.emailVerified) {
         const path = `users/${user.uid}/orders/${order.id}`;
         try {
           await setDoc(doc(db, `users/${user.uid}/orders`, order.id), {
             orderNumber: order.orderNumber,
             userId: user.uid,
+            ...(order.customerEmail ? { customerEmail: order.customerEmail.slice(0, 120) } : {}),
+            ...(order.paymentGateway ? { paymentGateway: order.paymentGateway } : {}),
             paymentMethod: order.paymentMethod,
             paymentStatus: order.paymentStatus,
             paymentReference: order.paymentReference,
             orderStatus: 'confirmed',
+            ...(order.shippingSpeed ? { shippingSpeed: order.shippingSpeed } : {}),
+            ...(order.estimatedDeliveryDate
+              ? { estimatedDeliveryDate: order.estimatedDeliveryDate.slice(0, 60) }
+              : {}),
+            ...(order.estimatedDeliveryLabel
+              ? { estimatedDeliveryLabel: order.estimatedDeliveryLabel.slice(0, 80) }
+              : {}),
+            ...(order.dispatchByLabel
+              ? { dispatchByLabel: order.dispatchByLabel.slice(0, 60) }
+              : {}),
+            ...(order.emailReceipt?.deliveryMode
+              ? { emailDispatchMode: order.emailReceipt.deliveryMode }
+              : {}),
             subtotal: order.subtotal,
             shipping: order.shipping,
             tax: order.tax,
@@ -563,6 +643,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [orders, user]
   );
 
+  const updateOrderEmailReceipt = useCallback(
+    (orderId: string, emailReceipt: EmailReceiptSummary) => {
+      const cached = readLocalJson<Record<string, EmailReceiptSummary>>(ORDER_EMAIL_CACHE_KEY, {});
+      cached[orderId] = emailReceipt;
+      window.localStorage.setItem(ORDER_EMAIL_CACHE_KEY, JSON.stringify(cached));
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, emailReceipt } : o))
+      );
+    },
+    []
+  );
+
+  const submitOrderReviews = useCallback(
+    async (
+      drafts: Omit<ProductReview, 'id' | 'createdAtIso'>[]
+    ): Promise<ProductReview[]> => {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reviews: drafts }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.saved) {
+        throw new Error(data.error || 'Unable to submit review right now.');
+      }
+      const savedReviews = data.reviews as ProductReview[];
+
+      if (user && user.emailVerified) {
+        for (const rev of savedReviews) {
+          const path = `users/${user.uid}/reviews/${rev.id}`;
+          try {
+            await setDoc(doc(db, `users/${user.uid}/reviews`, rev.id), {
+              productId: rev.productId,
+              productName: rev.productName,
+              orderId: rev.orderId,
+              orderNumber: rev.orderNumber,
+              userId: user.uid,
+              authorName: rev.authorName,
+              rating: rev.rating,
+              fitFeedback: rev.fitFeedback,
+              headline: rev.headline,
+              comment: rev.comment,
+              craftsmanshipRating: rev.craftsmanshipRating,
+              packagingRating: rev.packagingRating,
+              deliveryRating: rev.deliveryRating,
+              createdAt: serverTimestamp(),
+            });
+          } catch (error) {
+            handleFirestoreError(error, OperationType.CREATE, path);
+          }
+        }
+      }
+
+      setReviews((prev) => {
+        const next = [...savedReviews, ...prev];
+        window.localStorage.setItem(REVIEWS_CACHE_KEY, JSON.stringify(next));
+        return next;
+      });
+      showToast('Thank you — your review has been published');
+      return savedReviews;
+    },
+    [showToast, user]
+  );
+
   const saveAddress = useCallback(
     async (address: ShippingAddress & { label: string }) => {
       const id = `addr_${Date.now()}`;
@@ -577,6 +726,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             fullName: address.fullName.slice(0, 80),
             phone: address.phone.slice(0, 20),
             line1: address.line1.slice(0, 160),
+            ...(address.landmark?.trim()
+              ? { landmark: address.landmark.trim().slice(0, 100) }
+              : {}),
             city: address.city.slice(0, 60),
             state: address.state.slice(0, 60),
             postalCode: address.postalCode.slice(0, 16),
@@ -619,6 +771,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         currentPath,
         currentSearch,
         navigate,
+        postAuthRedirect,
+        setPostAuthRedirect,
         theme,
         toggleTheme,
         user,
@@ -630,6 +784,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setBagDrawerOpen,
         wishlistIds,
         orders,
+        reviews,
         savedAddresses,
         toastMessage,
         showToast,
@@ -644,6 +799,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         signUpWithEmail,
         signOut,
         saveOrder,
+        updateOrderEmailReceipt,
+        submitOrderReviews,
         saveAddress,
         updateStylePreference,
       }}

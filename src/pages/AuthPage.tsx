@@ -4,7 +4,15 @@ import { useStore } from '../context/StoreContext';
 import { STYLE_EDIT_OPTIONS } from './EditorialAndCarePages';
 
 export function AuthPage() {
-  const { user, signInWithGoogle, signInWithEmail, signUpWithEmail, navigate } = useStore();
+  const {
+    user,
+    postAuthRedirect,
+    setPostAuthRedirect,
+    signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
+    navigate,
+  } = useStore();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -12,6 +20,12 @@ export function AuthPage() {
   const [unlockedFields, setUnlockedFields] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const finishAuthNavigation = () => {
+    const dest = postAuthRedirect || '/account';
+    setPostAuthRedirect(null);
+    navigate(dest);
+  };
 
   if (user) {
     return (
@@ -27,6 +41,15 @@ export function AuthPage() {
             Your Beau Rivage session is permanently persisted in your browser and synced with Firebase.
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
+            {postAuthRedirect && (
+              <button
+                type="button"
+                onClick={finishAuthNavigation}
+                className="px-6 py-3 bg-[var(--accent-cognac)] text-[#FBF8F3] text-xs font-semibold tracking-[0.14em] uppercase"
+              >
+                Continue to Checkout
+              </button>
+            )}
             <button
               type="button"
               onClick={() => navigate('/account')}
@@ -52,7 +75,7 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      navigate('/account');
+      finishAuthNavigation();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled.';
       setErrorMsg(msg);
@@ -80,7 +103,7 @@ export function AuthPage() {
       } else {
         await signUpWithEmail(fullName.trim(), cleanEmail, password);
       }
-      navigate('/account');
+      finishAuthNavigation();
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/operation-not-allowed') {

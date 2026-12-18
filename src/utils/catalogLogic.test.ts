@@ -6,11 +6,17 @@ import {
   CATEGORY_LABELS_BY_DEPT,
   DEFAULT_FILTERS,
   buildBagItemId,
+  buildOrderEmailPayload,
   calculateBagTotals,
+  calculateEstimatedDelivery,
+  detectCardBrand,
   filterAndSortProducts,
   getDepartmentNiches,
+  isValidLuhn,
   validatePaymentInput,
+  validateShippingAddress,
 } from './catalogLogic';
+import { getOptimizedImageUrl } from './imageUrl';
 
 test('every product price is strictly between 3000 and 10000 INR and has >= 3 color variants', () => {
   assert.ok(CATALOG.length >= 36, `Expected at least 36 products, got ${CATALOG.length}`);
@@ -99,7 +105,7 @@ test('multi-facet filtering by styleEdit, color family, niche, and search works'
   assert.ok(linenSearch.length >= 3);
 });
 
-test('calculateBagTotals enforces free shipping threshold at 5000 INR', () => {
+test('calculateBagTotals enforces free shipping threshold and express upgrade', () => {
   const under = calculateBagTotals([{ price: 3190, quantity: 1 }]);
   assert.equal(under.subtotal, 3190);
   assert.equal(under.shipping, 199);
@@ -110,6 +116,9 @@ test('calculateBagTotals enforces free shipping threshold at 5000 INR', () => {
   assert.equal(over.shipping, 0);
   assert.equal(over.freeShippingRemaining, 0);
   assert.equal(over.total, 5490 + Math.round(5490 * 0.05));
+
+  const express = calculateBagTotals([{ price: 8990, quantity: 1 }], 'express');
+  assert.equal(express.shipping, 299);
 });
 
 test('buildBagItemId generates valid Firestore document IDs', () => {
@@ -117,12 +126,21 @@ test('buildBagItemId generates valid Firestore document IDs', () => {
   assert.match(id, /^[a-zA-Z0-9_\-]+$/);
 });
 
-test('validatePaymentInput validates UPI and Card details', () => {
+test('validatePaymentInput validates all 6 gateways including Luhn, UPI QR, Wallet, and EMI', () => {
   assert.equal(validatePaymentInput({ method: 'upi', upiId: 'arjun@okicici' }).valid, true);
+  assert.equal(validatePaymentInput({ method: 'upi', upiMode: 'qr' }).valid, true);
   assert.equal(validatePaymentInput({ method: 'upi', upiId: 'invalid' }).valid, false);
+
+  assert.equal(isValidLuhn('4242424242424242'), true);
+  assert.equal(isValidLuhn('4242424242424243'), false);
+  assert.equal(detectCardBrand('4242 4242 4242 4242'), 'Visa');
+  assert.equal(detectCardBrand('5412 0000 0000 0000'), 'Mastercard');
+  assert.equal(detectCardBrand('6074 0000 0000 0000'), 'RuPay');
+
   assert.equal(
     validatePaymentInput({
       method: 'card',
+      cardHolder: 'Dev Dave',
       cardNumber: '4242 4242 4242 4242',
       cardExpiry: '12/29',
       cardCvv: '842',
@@ -132,10 +150,132 @@ test('validatePaymentInput validates UPI and Card details', () => {
   assert.equal(
     validatePaymentInput({
       method: 'card',
-      cardNumber: '1234',
+      cardHolder: 'Dev Dave',
+      cardNumber: '4242 4242 4242 4243',
       cardExpiry: '12/29',
       cardCvv: '842',
     }).valid,
     false
   );
+  assert.equal(
+    validatePaymentInput({
+      method: 'wallet',
+      walletProvider: 'Apple Pay',
+      walletHandle: '9820012345',
+    }).valid,
+    true
+  );
+  assert.equal(
+    validatePaymentInput({
+      method: 'emi',
+      emiProvider: 'Simpl Pay Later',
+      emiPhone: '9820012345',
+    }).valid,
+    true
+  );
+  assert.equal(validatePaymentInput({ method: 'netbanking', bankName: 'HDFC Bank' }).valid, true);
+  assert.equal(validatePaymentInput({ method: 'cod' }).valid, true);
+});
+
+test('validateShippingAddress rejects incomplete phone/email/address and accepts complete addresses', () => {
+  assert.equal(
+    validateShippingAddress({
+      fullName: 'Aarav Mehta',
+      phone: '9820112233',
+      email: 'aarav@example.com',
+      line1: '14 Marine Drive, Churchgate',
+      city: 'Mumbai',
+      state: 'Maharashtra',
+      postalCode: '400020',
+    }).valid,
+    true
+  );
+  assert.equal(
+    validateShippingAddress({
+      fullName: 'Aarav',
+      phone: '123',
+      email: 'bad-email',
+      line1: '14',
+      city: 'M',
+      state: 'MH',
+      postalCode: '400',
+    }).valid,
+    false
+  );
+});
+
+test('calculateEstimatedDelivery skips Sundays and prioritizes express over standard', () => {
+  const friday = new Date('2026-12-18T10:00:00Z');
+  const express = calculateEstimatedDelivery(friday, 'express', 'shirts');
+  const standard = calculateEstimatedDelivery(friday, 'standard', 'tailoring');
+  assert.ok(new Date(express.iso).getTime() < new Date(standard.iso).getTime());
+  assert.ok(express.label.length > 6);
+  assert.ok(standard.dispatchByLabel.length > 3);
+});
+
+test('buildOrderEmailPayload renders escaped order items, delivery date, and review invitation', () => {
+  const email = buildOrderEmailPayload(
+    {
+      id: 'ord_123',
+      orderNumber: 'BR-2026-ABCD',
+      userId: 'usr_1',
+      customerEmail: 'client@example.com',
+      paymentGateway: 'razorpay',
+      paymentMethod: 'upi',
+      paymentStatus: 'paid',
+      paymentReference: 'PAY-BR-ABCD',
+      orderStatus: 'confirmed',
+      shippingSpeed: 'express',
+      estimatedDeliveryDate: '2026-12-21T10:00:00Z',
+      estimatedDeliveryLabel: 'Monday, 21 December 2026',
+      dispatchByLabel: 'Sat, 19 Dec',
+      subtotal: 8990,
+      shipping: 299,
+      tax: 450,
+      total: 9739,
+      items: [
+        {
+          productId: 'br-m-01',
+          slug: 'riviera-linen-blazer',
+          name: 'Riviera Linen Blazer <Script>',
+          colorName: 'Ivory',
+          colorHex: '#fff',
+          size: 'M',
+          price: 8990,
+          quantity: 1,
+          estimatedDeliveryLabel: 'Monday, 21 December 2026',
+        },
+      ],
+      shippingAddress: {
+        fullName: 'Aarav Mehta',
+        phone: '+91 9820112233',
+        line1: '14 Marine Drive',
+        city: 'Mumbai',
+        state: 'Maharashtra',
+        postalCode: '400020',
+      },
+      createdAtIso: '2026-12-18T10:00:00Z',
+    },
+    'client@example.com',
+    'https://beaurivage.example.com'
+  );
+
+  assert.match(email.subject, /BR-2026-ABCD/);
+  assert.match(email.subject, /Monday, 21 December 2026/);
+  assert.ok(!email.htmlContent.includes('<Script>'));
+  assert.ok(email.htmlContent.includes('&lt;Script&gt;'));
+  assert.match(email.htmlContent, /Review Items &amp; Experience/);
+  assert.match(email.textContent, /REVIEW EVERYTHING/);
+});
+
+test('getOptimizedImageUrl sizes Unsplash & DummyJSON assets per slot', () => {
+  const unsplash = 'https://images.unsplash.com/photo-1747817230338-fd252147d627?auto=format&fit=crop&w=900&q=85';
+  assert.match(getOptimizedImageUrl(unsplash, 'card'), /w=420/);
+  assert.match(getOptimizedImageUrl(unsplash, 'card'), /fm=webp/);
+  assert.match(getOptimizedImageUrl(unsplash, 'thumb'), /w=180/);
+  assert.match(getOptimizedImageUrl(unsplash, 'detail'), /w=820/);
+
+  const dummy = 'https://cdn.dummyjson.com/product-images/mens-watches/longines-master-collection/1.webp';
+  assert.ok(getOptimizedImageUrl(dummy, 'card').endsWith('/thumbnail.webp'));
+  assert.ok(getOptimizedImageUrl(dummy, 'detail').endsWith('/1.webp'));
 });

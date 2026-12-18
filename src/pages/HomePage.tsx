@@ -60,6 +60,11 @@ export function HomePage() {
             src={EDITORIAL_IMAGES.hero}
             alt="Beau Rivage Riviera campaign featuring tailored wool coats and linen separates"
             referrerPolicy="no-referrer"
+            width={1280}
+            height={714}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
           <div
@@ -84,7 +89,7 @@ export function HomePage() {
                   onClick={() => navigate('/shop')}
                   className="px-7 py-3.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase inline-flex items-center gap-2.5 whitespace-nowrap"
                 >
-                  <span>Explore 40 Pieces</span>
+                  <span>Explore Collection</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -148,16 +153,18 @@ export function HomePage() {
               type="button"
               data-cursor="view"
               onClick={() => navigate(edit.path)}
-              className="group text-left bg-[var(--bg-card)] border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)]/60 overflow-hidden transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[var(--accent-cognac)]"
+              className="br-card-perf group text-left bg-[var(--bg-card)] border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)]/60 overflow-hidden focus-visible:outline-2 focus-visible:outline-[var(--accent-cognac)]"
             >
               <div className="aspect-[4/5] w-full overflow-hidden bg-[var(--bg-surface)] relative">
                 <img
                   src={edit.image}
                   alt={edit.title}
                   referrerPolicy="no-referrer"
+                  width={480}
+                  height={600}
                   loading="lazy"
                   decoding="async"
-                  className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+                  className="w-full h-full object-cover object-top"
                 />
                 <div
                   aria-hidden="true"
@@ -172,7 +179,7 @@ export function HomePage() {
               </div>
               <div className="p-4 flex items-center justify-between gap-2">
                 <span className="text-xs text-[var(--text-secondary)] truncate">{edit.subtitle}</span>
-                <ArrowRight className="w-4 h-4 text-[var(--accent-cognac)] shrink-0 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="w-4 h-4 text-[var(--accent-cognac)] shrink-0" />
               </div>
             </button>
           ))}
@@ -184,13 +191,13 @@ export function HomePage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div className="space-y-2">
             <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)] font-medium">
-              Interactive Colourways
+              Atelier Signatures
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-medium text-[var(--text-primary)]">
               Signature Atelier Pieces
             </h2>
             <p className="text-sm text-[var(--text-secondary)]">
-              Every silhouette features its own studio photograph and live fabric dye colourway preview.
+              Crafted from noble European and Japanese textiles between ₹3,000 and ₹10,000.
             </p>
           </div>
           <button
@@ -198,13 +205,13 @@ export function HomePage() {
             onClick={() => navigate('/shop')}
             className="px-5 py-2.5 border border-[var(--text-primary)] text-[var(--text-primary)] text-xs font-medium tracking-[0.14em] uppercase hover:bg-[var(--bg-inverted)] hover:text-[var(--text-inverted)] transition-colors self-start sm:self-auto whitespace-nowrap"
           >
-            View All 40 Pieces
+            View All {CATALOG.length} Pieces
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {signatureDrops.map((product) => (
-            <ProductCard key={product.id} product={product} />
+          {signatureDrops.map((product, idx) => (
+            <ProductCard key={product.id} product={product} priority={idx < 4} />
           ))}
         </div>
       </section>

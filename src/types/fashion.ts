@@ -109,37 +109,86 @@ export interface BagLineItem {
 export interface ShippingAddress {
   fullName: string;
   phone: string;
+  email?: string;
   line1: string;
+  landmark?: string;
   city: string;
   state: string;
   postalCode: string;
 }
 
-export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'cod';
+export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'wallet' | 'emi' | 'cod';
+
+export type PaymentGatewayBrand = 'razorpay' | 'stripe' | 'cashfree';
+
+export type ShippingSpeed = 'standard' | 'express';
+
+export interface EmailReceiptSummary {
+  sentTo: string;
+  subject: string;
+  deliveryMode: 'smtp' | 'ethereal' | 'inbox_preview';
+  messageId: string;
+  previewUrl?: string;
+  htmlContent: string;
+  textContent: string;
+  sentAtIso: string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productName: string;
+  orderId: string;
+  orderNumber: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  fitFeedback: 'runs-small' | 'true-to-size' | 'relaxed';
+  headline: string;
+  comment: string;
+  craftsmanshipRating: number;
+  packagingRating: number;
+  deliveryRating: number;
+  createdAtIso: string;
+}
+
+export interface CustomerOrderItem {
+  productId: string;
+  slug: string;
+  name: string;
+  category?: string;
+  fabric?: string;
+  imageUrl?: string;
+  colorName: string;
+  colorHex: string;
+  size: string;
+  price: number;
+  quantity: number;
+  estimatedDeliveryDate?: string;
+  estimatedDeliveryLabel?: string;
+}
 
 export interface CustomerOrder {
   id: string;
   orderNumber: string;
   userId: string;
+  customerEmail?: string;
+  paymentGateway?: PaymentGatewayBrand;
   paymentMethod: PaymentMethod;
   paymentStatus: 'paid' | 'cod_pending';
   paymentReference: string;
   orderStatus: 'confirmed' | 'preparing' | 'dispatched' | 'delivered';
+  shippingSpeed?: ShippingSpeed;
+  estimatedDeliveryDate?: string;
+  estimatedDeliveryLabel?: string;
+  dispatchByLabel?: string;
   subtotal: number;
   shipping: number;
   tax: number;
   total: number;
-  items: {
-    productId: string;
-    slug: string;
-    name: string;
-    colorName: string;
-    colorHex: string;
-    size: string;
-    price: number;
-    quantity: number;
-  }[];
+  items: CustomerOrderItem[];
   shippingAddress: ShippingAddress;
+  emailReceipt?: EmailReceiptSummary;
   createdAtIso: string;
 }
 

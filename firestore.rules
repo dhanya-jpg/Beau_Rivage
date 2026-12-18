@@ -18,6 +18,11 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function userAccountExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.uid == userId;
+    }
+
     function isValidId(id) {
       return id is string
         && id.size() >= 1
@@ -75,11 +80,12 @@ service cloud.firestore {
 
     function isValidAddress(data) {
       return data.keys().hasAll(['label', 'fullName', 'phone', 'line1', 'city', 'state', 'postalCode', 'isDefault', 'updatedAt'])
-        && data.keys().hasOnly(['label', 'fullName', 'phone', 'line1', 'city', 'state', 'postalCode', 'isDefault', 'updatedAt'])
+        && data.keys().hasOnly(['label', 'fullName', 'phone', 'line1', 'landmark', 'city', 'state', 'postalCode', 'isDefault', 'updatedAt'])
         && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
         && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
         && data.line1 is string && data.line1.size() >= 4 && data.line1.size() <= 160
+        && (!('landmark' in data) || (data.landmark is string && data.landmark.size() <= 100))
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
         && data.state is string && data.state.size() >= 2 && data.state.size() <= 60
         && data.postalCode is string && data.postalCode.size() >= 4 && data.postalCode.size() <= 16
@@ -94,16 +100,24 @@ service cloud.firestore {
           'tax', 'total', 'items', 'shippingAddress', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'orderNumber', 'userId', 'paymentMethod', 'paymentStatus',
-          'paymentReference', 'orderStatus', 'subtotal', 'shipping',
-          'tax', 'total', 'items', 'shippingAddress', 'createdAt', 'updatedAt'
+          'orderNumber', 'userId', 'customerEmail', 'paymentGateway', 'paymentMethod', 'paymentStatus',
+          'paymentReference', 'orderStatus', 'shippingSpeed', 'estimatedDeliveryDate',
+          'estimatedDeliveryLabel', 'dispatchByLabel', 'emailDispatchMode',
+          'subtotal', 'shipping', 'tax', 'total', 'items', 'shippingAddress', 'createdAt', 'updatedAt'
         ])
         && data.orderNumber is string && data.orderNumber.size() >= 6 && data.orderNumber.size() <= 40
         && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId
-        && data.paymentMethod in ['upi', 'card', 'netbanking', 'cod']
+        && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 120))
+        && (!('paymentGateway' in data) || (data.paymentGateway in ['razorpay', 'stripe', 'cashfree']))
+        && data.paymentMethod in ['upi', 'card', 'netbanking', 'wallet', 'emi', 'cod']
         && data.paymentStatus in ['paid', 'cod_pending']
         && data.paymentReference is string && data.paymentReference.size() >= 4 && data.paymentReference.size() <= 80
         && data.orderStatus == 'confirmed'
+        && (!('shippingSpeed' in data) || (data.shippingSpeed in ['standard', 'express']))
+        && (!('estimatedDeliveryDate' in data) || (data.estimatedDeliveryDate is string && data.estimatedDeliveryDate.size() <= 60))
+        && (!('estimatedDeliveryLabel' in data) || (data.estimatedDeliveryLabel is string && data.estimatedDeliveryLabel.size() <= 80))
+        && (!('dispatchByLabel' in data) || (data.dispatchByLabel is string && data.dispatchByLabel.size() <= 60))
+        && (!('emailDispatchMode' in data) || (data.emailDispatchMode is string && data.emailDispatchMode.size() <= 40))
         && data.subtotal is number && data.subtotal >= 3000 && data.subtotal <= 500000
         && data.shipping is number && data.shipping >= 0 && data.shipping <= 5000
         && data.tax is number && data.tax >= 0 && data.tax <= 100000
@@ -111,15 +125,44 @@ service cloud.firestore {
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map
         && data.shippingAddress is map
         && data.shippingAddress.keys().hasAll(['fullName', 'phone', 'line1', 'city', 'state', 'postalCode'])
-        && data.shippingAddress.keys().hasOnly(['fullName', 'phone', 'line1', 'city', 'state', 'postalCode'])
+        && data.shippingAddress.keys().hasOnly(['fullName', 'phone', 'email', 'line1', 'landmark', 'city', 'state', 'postalCode'])
         && data.shippingAddress.fullName is string && data.shippingAddress.fullName.size() >= 2 && data.shippingAddress.fullName.size() <= 80
         && data.shippingAddress.phone is string && data.shippingAddress.phone.size() >= 7 && data.shippingAddress.phone.size() <= 20
+        && (!('email' in data.shippingAddress) || (data.shippingAddress.email is string && data.shippingAddress.email.size() <= 120))
         && data.shippingAddress.line1 is string && data.shippingAddress.line1.size() >= 4 && data.shippingAddress.line1.size() <= 160
+        && (!('landmark' in data.shippingAddress) || (data.shippingAddress.landmark is string && data.shippingAddress.landmark.size() <= 100))
         && data.shippingAddress.city is string && data.shippingAddress.city.size() >= 2 && data.shippingAddress.city.size() <= 60
         && data.shippingAddress.state is string && data.shippingAddress.state.size() >= 2 && data.shippingAddress.state.size() <= 60
         && data.shippingAddress.postalCode is string && data.shippingAddress.postalCode.size() >= 4 && data.shippingAddress.postalCode.size() <= 16
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidProductReview(data, userId) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'orderId', 'orderNumber', 'userId', 'authorName',
+          'rating', 'fitFeedback', 'headline', 'comment',
+          'craftsmanshipRating', 'packagingRating', 'deliveryRating', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'orderId', 'orderNumber', 'userId', 'authorName',
+          'rating', 'fitFeedback', 'headline', 'comment',
+          'craftsmanshipRating', 'packagingRating', 'deliveryRating', 'createdAt'
+        ])
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+        && data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 80
+        && data.orderNumber is string && data.orderNumber.size() >= 6 && data.orderNumber.size() <= 40
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.fitFeedback in ['runs-small', 'true-to-size', 'relaxed']
+        && data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 120
+        && data.comment is string && data.comment.size() >= 4 && data.comment.size() <= 1200
+        && data.craftsmanshipRating is int && data.craftsmanshipRating >= 1 && data.craftsmanshipRating <= 5
+        && data.packagingRating is int && data.packagingRating >= 1 && data.packagingRating <= 5
+        && data.deliveryRating is int && data.deliveryRating >= 1 && data.deliveryRating <= 5
+        && data.createdAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -150,12 +193,14 @@ service cloud.firestore {
         allow create: if isValidId(userId)
           && isValidId(itemId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidBagItem(incoming())
           && incoming().updatedAt == request.time;
 
         allow update: if isValidId(userId)
           && isValidId(itemId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidBagItem(incoming())
           && incoming().productId == existing().productId
           && incoming().updatedAt == request.time
@@ -171,6 +216,7 @@ service cloud.firestore {
         allow create: if isValidId(userId)
           && isValidId(productId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidWishlistItem(incoming())
           && incoming().productId == productId
           && incoming().addedAt == request.time;
@@ -186,15 +232,17 @@ service cloud.firestore {
         allow create: if isValidId(userId)
           && isValidId(addressId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidAddress(incoming())
           && incoming().updatedAt == request.time;
 
         allow update: if isValidId(userId)
           && isValidId(addressId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidAddress(incoming())
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'fullName', 'phone', 'line1', 'city', 'state', 'postalCode', 'isDefault', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'fullName', 'phone', 'line1', 'landmark', 'city', 'state', 'postalCode', 'isDefault', 'updatedAt']);
 
         allow delete: if isValidId(userId) && isValidId(addressId) && isVerifiedOwner(userId);
       }
@@ -206,9 +254,24 @@ service cloud.firestore {
         allow create: if isValidId(userId)
           && isValidId(orderId)
           && isVerifiedOwner(userId)
+          && userAccountExists(userId)
           && isValidOrder(incoming(), userId)
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(userId) && isValidId(reviewId) && isVerifiedOwner(userId);
+        allow list: if isValidId(userId) && isVerifiedOwner(userId);
+
+        allow create: if isValidId(userId)
+          && isValidId(reviewId)
+          && isVerifiedOwner(userId)
+          && userAccountExists(userId)
+          && isValidProductReview(incoming(), userId)
+          && incoming().createdAt == request.time;
 
         allow update, delete: if false;
       }

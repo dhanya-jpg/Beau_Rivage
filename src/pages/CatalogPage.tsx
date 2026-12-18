@@ -3,7 +3,6 @@ import { SlidersHorizontal, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import {
   CATALOG,
-  COLOR_FAMILY_OPTIONS,
   FABRIC_OPTIONS,
   SIZE_OPTIONS,
 } from '../data/catalog';
@@ -67,10 +66,12 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
   const [filters, setFilters] = useState<CatalogFilterState>(() =>
     deriveInitialFilters(routePath, routeSearch)
   );
+  const [visibleCount, setVisibleCount] = useState(12);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
     setFilters(deriveInitialFilters(routePath, routeSearch));
+    setVisibleCount(12);
   }, [routePath, routeSearch]);
 
   const pageMeta =
@@ -95,7 +96,6 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
     if (filters.category !== 'all') count++;
     if (filters.niche !== 'all') count++;
     if (filters.styleEdit !== 'all') count++;
-    if (filters.color !== 'all') count++;
     if (filters.size !== 'all') count++;
     if (filters.fabric !== 'all') count++;
     if (filters.minPrice > 3000 || filters.maxPrice < 10000) count++;
@@ -280,40 +280,6 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* Color Family */}
-      <div className="space-y-2">
-        <p className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[var(--text-primary)]">
-          Colour Family
-        </p>
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            onClick={() => setFilters((f) => ({ ...f, color: 'all' }))}
-            className={`w-full text-left px-3 py-1.5 text-xs border transition-colors ${
-              filters.color === 'all'
-                ? 'border-[var(--bg-inverted)] bg-[var(--bg-inverted)] text-[var(--text-inverted)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
-            }`}
-          >
-            All Colourways
-          </button>
-          {COLOR_FAMILY_OPTIONS.map((cf) => (
-            <button
-              key={cf.label}
-              type="button"
-              onClick={() => setFilters((f) => ({ ...f, color: cf.label }))}
-              className={`w-full text-left px-3 py-1.5 text-xs border transition-colors ${
-                filters.color === cf.label
-                  ? 'border-[var(--accent-cognac)] bg-[var(--accent-cognac)] text-[#FBF8F3]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--text-primary)]'
-              }`}
-            >
-              {cf.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -544,10 +510,30 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
-              {results.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                {results.slice(0, visibleCount).map((product, idx) => (
+                  <ProductCard key={product.id} product={product} priority={idx < 3} />
+                ))}
+              </div>
+              {visibleCount < results.length && (
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-4 border-t border-[var(--border-hairline)]">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 12)}
+                    className="px-7 py-3 bg-[var(--bg-inverted)] text-[var(--text-inverted)] hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors text-xs font-semibold tracking-[0.14em] uppercase"
+                  >
+                    Load {Math.min(12, results.length - visibleCount)} More Silhouettes ({results.length - visibleCount} remaining)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(results.length)}
+                    className="px-5 py-3 border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] transition-colors text-xs font-medium tracking-[0.12em] uppercase"
+                  >
+                    Show All ({results.length})
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

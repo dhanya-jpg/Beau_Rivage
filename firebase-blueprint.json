@@ -160,6 +160,10 @@
           "minLength": 4,
           "maxLength": 160
         },
+        "landmark": {
+          "type": "string",
+          "maxLength": 100
+        },
         "city": {
           "type": "string",
           "minLength": 2,
@@ -201,9 +205,18 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "paymentGateway": {
+          "type": "string",
+          "enum": ["razorpay", "stripe", "cashfree"],
+          "maxLength": 20
+        },
         "paymentMethod": {
           "type": "string",
-          "enum": ["upi", "card", "netbanking", "cod"],
+          "enum": ["upi", "card", "netbanking", "wallet", "emi", "cod"],
           "maxLength": 20
         },
         "paymentStatus": {
@@ -220,6 +233,27 @@
           "type": "string",
           "enum": ["confirmed", "preparing", "dispatched", "delivered"],
           "maxLength": 20
+        },
+        "shippingSpeed": {
+          "type": "string",
+          "enum": ["standard", "express"],
+          "maxLength": 20
+        },
+        "estimatedDeliveryDate": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "estimatedDeliveryLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "dispatchByLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "emailDispatchMode": {
+          "type": "string",
+          "maxLength": 40
         },
         "subtotal": {
           "type": "number"
@@ -249,6 +283,92 @@
         }
       },
       "required": ["orderNumber", "userId", "paymentMethod", "paymentStatus", "paymentReference", "orderStatus", "subtotal", "shipping", "tax", "total", "items", "shippingAddress", "createdAt", "updatedAt"]
+    },
+    "ProductReview": {
+      "title": "Customer Order & Garment Review",
+      "description": "Verified customer review covering item quality, fit, packaging, and courier delivery.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer"
+        },
+        "fitFeedback": {
+          "type": "string",
+          "enum": ["runs-small", "true-to-size", "relaxed"],
+          "maxLength": 24
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 1200
+        },
+        "craftsmanshipRating": {
+          "type": "integer"
+        },
+        "packagingRating": {
+          "type": "integer"
+        },
+        "deliveryRating": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "productId",
+        "productName",
+        "orderId",
+        "orderNumber",
+        "userId",
+        "authorName",
+        "rating",
+        "fitFeedback",
+        "headline",
+        "comment",
+        "craftsmanshipRating",
+        "packagingRating",
+        "deliveryRating",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -271,6 +391,10 @@
     "/users/{userId}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Confirmed customer orders and payment receipts scoped to the owning user."
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ProductReview" },
+      "description": "Verified customer product and delivery reviews scoped to the owning user."
     }
   }
 }
