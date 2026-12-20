@@ -52,10 +52,15 @@
     --header-border: #342A23;
   }
 
-  html {
+  html,
+  body {
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    scroll-behavior: auto;
+  }
+
+  html {
     overflow-x: clip;
   }
 
@@ -81,10 +86,9 @@
   text-wrap: balance;
 }
 
-/* Skips layout & paint work for offscreen product cards while keeping intrinsic geometry stable */
+/* Keep card layout geometry deterministic so native scrolling never jumps */
 .br-card-perf {
-  content-visibility: auto;
-  contain-intrinsic-size: 320px 510px;
+  contain: layout style;
 }
 
 /* Zero-reflow scroll-reactive header (fixed height; GPU-only visual transitions) */
@@ -116,7 +120,7 @@
   transform: translateY(0);
 }
 
-/* Non-blocking GPU-composited Companion Ring & Scroll Indicator (never hides native OS pointer) */
+/* Centered GPU-composited Maison Cursor Ring & Scroll Direction Indicator */
 .br-cursor-root {
   position: fixed;
   top: 0;
@@ -126,11 +130,15 @@
   contain: layout style;
   will-change: transform;
   opacity: 0;
-  transition: opacity 0.14s ease-out;
+  transition: opacity 0.12s ease-out;
 }
 
 .br-cursor-root[data-visible="true"] {
   opacity: 1;
+}
+
+.br-cursor-root[data-mode="hidden"] {
+  opacity: 0;
 }
 
 @media (pointer: coarse), (prefers-reduced-motion: reduce) {
@@ -140,39 +148,42 @@
 }
 
 .br-cursor-ring {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 9999px;
-  border: 1.5px solid rgba(184, 74, 36, 0.85);
-  background: rgba(22, 18, 16, 0.12);
+  border: 1.5px solid rgba(184, 74, 36, 0.72);
+  background: rgba(251, 248, 243, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: translate(14px, 14px);
-  transition: transform 0.12s ease-out, background-color 0.12s ease-out, border-color 0.12s ease-out;
+  transform: translate(-50%, -50%) scale(1);
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, border-color 0.14s ease, width 0.14s ease, height 0.14s ease;
 }
 
 html[data-theme="dark"] .br-cursor-ring {
-  border-color: rgba(212, 173, 106, 0.88);
-  background: rgba(244, 236, 225, 0.1);
+  border-color: rgba(212, 173, 106, 0.78);
+  background: rgba(244, 236, 225, 0.06);
 }
 
 .br-cursor-root[data-mode="pointer"] .br-cursor-ring {
-  transform: translate(14px, 14px) scale(1.15);
+  width: 38px;
+  height: 38px;
   border-color: var(--accent-cognac);
-  background: rgba(184, 74, 36, 0.22);
+  background: rgba(184, 74, 36, 0.16);
 }
 
 .br-cursor-root[data-mode="view"] .br-cursor-ring {
-  transform: translate(14px, 14px) scale(1.45);
+  width: 52px;
+  height: 52px;
   border-color: var(--accent-gold);
-  background: rgba(22, 18, 16, 0.9);
+  background: rgba(22, 18, 16, 0.88);
   color: #FBF8F3;
 }
 
 .br-cursor-root[data-mode="scroll-down"] .br-cursor-ring,
 .br-cursor-root[data-mode="scroll-up"] .br-cursor-ring {
-  transform: translate(14px, 14px) scale(1.22);
+  width: 32px;
+  height: 32px;
   border-color: var(--accent-gold);
   background: var(--accent-cognac);
   color: #FBF8F3;
@@ -196,7 +207,7 @@ html[data-theme="dark"] .br-cursor-ring {
 
 .br-cursor-root[data-mode="view"] .br-cursor-label {
   display: block;
-  font-size: 7px;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;

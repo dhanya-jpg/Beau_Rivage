@@ -488,7 +488,7 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
 
       {/* Main Split: Desktop Sidebar + Product Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <aside className="hidden lg:block lg:col-span-3 sticky top-24 bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-6">
+        <aside className="hidden lg:block lg:col-span-3 sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto overscroll-contain bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-6">
           {filterSidebarContent}
         </aside>
 

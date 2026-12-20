@@ -95,7 +95,12 @@ export function OrderConfirmationMailModal({
         <div className="px-6 py-3 bg-[var(--bg-surface)] border-b border-[var(--border-hairline)] text-xs space-y-1">
           <div className="flex flex-wrap justify-between gap-2">
             <span className="text-[var(--text-secondary)]">
-              <strong className="text-[var(--text-primary)]">From:</strong> Beau Rivage Maison &lt;concierge@beaurivage.maison&gt;
+              <strong className="text-[var(--text-primary)]">From:</strong>{' '}
+              {order.emailReceipt?.deliveryMode === 'smtp'
+                ? 'Beau Rivage (Configured SMTP Sender)'
+                : order.emailReceipt?.deliveryMode === 'gmail_api'
+                  ? 'Your Connected Gmail Account'
+                  : 'Beau Rivage Maison'}
             </span>
             <span className="font-mono-tabular text-[11px] text-[var(--accent-cognac)]">
               {order.emailReceipt?.deliveryMode === 'smtp'

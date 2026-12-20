@@ -241,6 +241,9 @@ export function CheckoutPage() {
     saveOrder,
     saveAddress,
     clearBag,
+    showToast,
+    workspaceAccessToken,
+    clearWorkspaceToken,
     navigate,
   } = useStore();
 
@@ -427,9 +430,46 @@ export function CheckoutPage() {
         }).catch(() => undefined);
       }
 
+      // Automatically fall back to the customer's connected Gmail session if server SMTP failed
+      const receiptEmail = verifiedOrder.customerEmail || verifiedOrder.shippingAddress.email || '';
+      if (verifiedOrder.emailReceipt?.deliveryMode !== 'smtp' && workspaceAccessToken && receiptEmail) {
+        try {
+          const sent = await sendOrderReceiptViaGmail(
+            workspaceAccessToken,
+            verifiedOrder,
+            receiptEmail,
+            window.location.origin
+          );
+          verifiedOrder.emailReceipt = {
+            sentTo: receiptEmail,
+            subject: sent.subject,
+            deliveryMode: 'gmail_api',
+            deliveryNote: `Delivered directly to ${receiptEmail} via Gmail`,
+            messageId: sent.id,
+            htmlContent: sent.htmlContent,
+            textContent: sent.textContent,
+            sentAtIso: new Date().toISOString(),
+          };
+        } catch (gmailErr) {
+          if (gmailErr instanceof WorkspaceApiError && gmailErr.status === 401) {
+            clearWorkspaceToken();
+          }
+        }
+      }
+
       await saveOrder(verifiedOrder);
       await clearBag();
       setAuthChallengeOpen(false);
+      if (verifiedOrder.emailReceipt?.deliveryMode === 'smtp') {
+        showToast(`Order confirmed — email sent to ${verifiedOrder.emailReceipt.sentTo}`);
+      } else if (verifiedOrder.emailReceipt?.deliveryMode === 'gmail_api') {
+        showToast(`Order confirmed — email delivered to ${verifiedOrder.emailReceipt.sentTo} via Gmail`);
+      } else {
+        showToast(
+          verifiedOrder.emailReceipt?.deliveryNote ||
+            'Order placed — tap Send via Gmail on your receipt to deliver immediately.'
+        );
+      }
       navigate(`/order/${verifiedOrder.id}`);
     } catch (err) {
       setAuthChallengeOpen(false);
@@ -1045,9 +1085,12 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       }
       updateOrderEmailReceipt(order.id, data.emailReceipt);
       if (data.emailReceipt?.deliveryMode === 'smtp') {
-        showToast(`Order & review mail sent to ${recipientEmail}`);
+        showToast(`Order & review mail sent to ${data.emailReceipt.sentTo || recipientEmail}`);
       } else {
-        showToast('Use "Send via Gmail" below to deliver straight to your Gmail inbox.');
+        showToast(
+          data.emailReceipt?.deliveryNote ||
+            'SMTP send unavailable — try "Send via Gmail" below.'
+        );
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to send confirmation mail.');
@@ -1156,35 +1199,60 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             <p className="text-xs text-[var(--text-primary)] truncate">
               {isMailDelivered ? (
                 <>
-                  Delivered to <strong>{recipientEmail}</strong>
+                  Sent to <strong>{order.emailReceipt?.sentTo || recipientEmail}</strong>
+                  {' · '}
+                  {order.emailReceipt?.deliveryMode === 'smtp' ? 'SMTP' : 'Gmail'}
                 </>
               ) : (
                 <>
-                  Ready for <strong>{recipientEmail}</strong>
+                  Not yet delivered to <strong>{recipientEmail}</strong>
                 </>
               )}
             </p>
-            {!isMailDelivered && (
+            {order.emailReceipt?.deliveryNote && (
               <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                Send this receipt and review link straight to Gmail or archive it to Google Drive.
+                {order.emailReceipt.deliveryNote}
               </p>
             )}
             <div className="flex flex-wrap gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => initiateWorkspaceAction('gmail')}
-                className="px-3 py-1.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] text-[11px] font-semibold tracking-[0.1em] uppercase inline-flex items-center gap-1"
-              >
-                <Send className="w-3 h-3" />
-                <span>{workspaceAccessToken ? 'Send via Gmail' : 'Connect & Send to Gmail'}</span>
-              </button>
+              {!isMailDelivered ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={resending}
+                    onClick={handleResendMail}
+                    className="px-3 py-1.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] disabled:opacity-60 text-[11px] font-semibold tracking-[0.1em] uppercase inline-flex items-center gap-1"
+                  >
+                    <Mail className="w-3 h-3" />
+                    <span>{resending ? 'Sending...' : 'Retry SMTP'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => initiateWorkspaceAction('gmail')}
+                    className="px-3 py-1.5 border border-[var(--text-primary)] text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1"
+                  >
+                    <Send className="w-3 h-3" />
+                    <span>Send via Gmail</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendMail}
+                  className="px-3 py-1.5 border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-card)] disabled:opacity-60 text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1"
+                >
+                  <Mail className="w-3 h-3" />
+                  <span>{resending ? 'Sending...' : 'Resend'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => initiateWorkspaceAction('drive')}
-                className="px-3 py-1.5 border border-[var(--text-primary)] text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1"
+                className="px-3 py-1.5 border border-[var(--border-hairline)] text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-[11px] font-medium tracking-[0.1em] uppercase inline-flex items-center gap-1"
               >
                 <HardDrive className="w-3 h-3" />
-                <span>Save to Drive</span>
+                <span>Drive</span>
               </button>
               <button
                 type="button"

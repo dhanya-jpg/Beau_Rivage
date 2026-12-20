@@ -16,20 +16,37 @@ export function CustomCursor() {
 
     let x = -100;
     let y = -100;
-    let dirtyPos = false;
+    let hasMoved = false;
     let rafId = 0;
     let lastScrollY = window.scrollY;
     let scrollTimeout = 0;
-    let hoverMode: 'default' | 'pointer' | 'view' = 'default';
+    let hoverMode: 'default' | 'pointer' | 'view' | 'hidden' = 'default';
     let isScrolling = false;
-    let lastTarget: EventTarget | null = null;
+    let lastTarget: Element | null = null;
+
+    const resolveMode = (target: Element | null): 'default' | 'pointer' | 'view' | 'hidden' => {
+      if (!target) return 'default';
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+        return 'hidden';
+      }
+      if (target.closest('[data-cursor="view"]')) {
+        return 'view';
+      }
+      if (target.closest('a, button, [role="button"], label[for], summary')) {
+        return 'pointer';
+      }
+      return 'default';
+    };
+
+    const applyMode = (mode: string) => {
+      if (el.dataset.mode !== mode) {
+        el.dataset.mode = mode;
+      }
+    };
 
     const flush = () => {
       rafId = 0;
-      if (dirtyPos) {
-        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-        dirtyPos = false;
-      }
+      el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     };
 
     const scheduleFlush = () => {
@@ -38,76 +55,61 @@ export function CustomCursor() {
       }
     };
 
-    const onMouseMove = (e: MouseEvent) => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
       x = e.clientX;
       y = e.clientY;
-      dirtyPos = true;
+      hasMoved = true;
       if (el.dataset.visible !== 'true') {
         el.dataset.visible = 'true';
       }
 
-      if (e.target !== lastTarget) {
-        lastTarget = e.target;
-        const target = e.target as HTMLElement | null;
-        if (target) {
-          if (target.closest('[data-cursor="view"]')) {
-            hoverMode = 'view';
-          } else if (
-            target.closest('a, button, select, input, textarea, [role="button"], label[for]')
-          ) {
-            hoverMode = 'pointer';
-          } else {
-            hoverMode = 'default';
-          }
-          if (!isScrolling && el.dataset.mode !== hoverMode) {
-            el.dataset.mode = hoverMode;
-          }
+      const target = e.target instanceof Element ? e.target : null;
+      if (target !== lastTarget) {
+        lastTarget = target;
+        hoverMode = resolveMode(target);
+        if (!isScrolling) {
+          applyMode(hoverMode);
         }
       }
 
       scheduleFlush();
     };
 
-    const triggerScrollIndicator = (dir: 'scroll-down' | 'scroll-up') => {
-      isScrolling = true;
-      if (el.dataset.mode !== dir) {
-        el.dataset.mode = dir;
-      }
-      if (scrollTimeout) window.clearTimeout(scrollTimeout);
-      scrollTimeout = window.setTimeout(() => {
-        isScrolling = false;
-        el.dataset.mode = hoverMode;
-      }, 240);
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) < 2) return;
-      triggerScrollIndicator(e.deltaY > 0 ? 'scroll-down' : 'scroll-up');
-    };
-
     const onScroll = () => {
       const currentY = window.scrollY;
       const delta = currentY - lastScrollY;
       lastScrollY = currentY;
-      if (Math.abs(delta) < 2) return;
-      triggerScrollIndicator(delta > 0 ? 'scroll-down' : 'scroll-up');
+      if (!hasMoved || Math.abs(delta) < 4) return;
+
+      isScrolling = true;
+      applyMode(delta > 0 ? 'scroll-down' : 'scroll-up');
+
+      if (scrollTimeout) window.clearTimeout(scrollTimeout);
+      scrollTimeout = window.setTimeout(() => {
+        isScrolling = false;
+        const underPointer = document.elementFromPoint(x, y);
+        lastTarget = underPointer;
+        hoverMode = resolveMode(underPointer);
+        applyMode(hoverMode);
+      }, 180);
     };
 
-    const onMouseLeave = () => {
+    const onPointerLeave = () => {
       el.dataset.visible = 'false';
       lastTarget = null;
     };
 
-    window.addEventListener('mousemove', onMouseMove, { passive: true });
-    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
-    document.addEventListener('mouseleave', onMouseLeave, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    window.addEventListener('blur', onPointerLeave, { passive: true });
 
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('scroll', onScroll);
-      document.removeEventListener('mouseleave', onMouseLeave);
+      document.documentElement.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('blur', onPointerLeave);
       if (scrollTimeout) window.clearTimeout(scrollTimeout);
       if (rafId) window.cancelAnimationFrame(rafId);
     };

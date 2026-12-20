@@ -81,6 +81,69 @@ async function verifyBearerUser(req: express.Request): Promise<{
   }
 }
 
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function getSmtpConfig() {
+  const smtpHost = process.env.SMTP_HOST?.trim() || '';
+  const smtpUser = process.env.SMTP_USER?.trim() || '';
+  const rawPass = process.env.SMTP_PASS?.trim() || '';
+  const isGmailHost = /gmail\.com|googlemail\.com/i.test(smtpHost);
+  const smtpPass = rawPass && isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
+  const parsedPort = Number(process.env.SMTP_PORT);
+  const smtpPort = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort <= 65535 ? parsedPort : 587;
+  const rawFrom = process.env.MAIL_FROM?.trim() || '';
+  const hasPlaceholderDomain = /beaurivage\.maison/i.test(rawFrom);
+  const fromMatchesUser = smtpUser && rawFrom.toLowerCase().includes(smtpUser.toLowerCase());
+  const mailFrom = sanitizeHeaderValue(
+    isGmailHost
+      ? fromMatchesUser
+        ? rawFrom
+        : smtpUser
+          ? `Beau Rivage Maison <${smtpUser}>`
+          : 'Beau Rivage Maison <concierge@beaurivage.maison>'
+      : rawFrom && rawFrom.includes('@') && !hasPlaceholderDomain
+        ? rawFrom
+        : smtpUser
+          ? `Beau Rivage Maison <${smtpUser}>`
+          : 'Beau Rivage Maison <concierge@beaurivage.maison>'
+  );
+  const configured = Boolean(smtpHost && smtpUser && smtpPass);
+  return { smtpHost, smtpUser, smtpPass, smtpPort, mailFrom, isGmailHost, configured };
+}
+
+function createSmtpTransporter(cfg: ReturnType<typeof getSmtpConfig>, portOverride?: number) {
+  const port = portOverride ?? cfg.smtpPort;
+  return nodemailer.createTransport({
+    host: cfg.smtpHost,
+    port,
+    secure: port === 465,
+    auth: { user: cfg.smtpUser, pass: cfg.smtpPass },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 15000,
+    tls: { minVersion: 'TLSv1.2' },
+  });
+}
+
+function formatSmtpFailureHint(errCode: string, isGmailHost: boolean): string {
+  if (errCode === 'EAUTH' || errCode === 'SMTP_535' || errCode === 'SMTP_534') {
+    return isGmailHost
+      ? `SMTP authentication failed (${errCode}). For Gmail, use your full email as SMTP_USER and a 16-character Google App Password (not your normal password) as SMTP_PASS.`
+      : `SMTP authentication failed (${errCode}). Verify SMTP_USER and SMTP_PASS.`;
+  }
+  if (
+    errCode === 'ETIMEDOUT' ||
+    errCode === 'ECONNECTION' ||
+    errCode === 'ECONNREFUSED' ||
+    errCode === 'ESOCKET'
+  ) {
+    return `Could not reach SMTP server (${errCode}). Check SMTP_HOST/SMTP_PORT or send directly via Gmail.`;
+  }
+  return `SMTP dispatch failed (${errCode}). Check SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.`;
+}
+
 async function dispatchTransactionalEmail(
   recipientEmail: string,
   subject: string,
@@ -89,63 +152,71 @@ async function dispatchTransactionalEmail(
 ): Promise<EmailReceiptSummary> {
   const sentAtIso = new Date().toISOString();
   const messageId = `<br-${crypto.randomBytes(6).toString('hex')}@beaurivage.maison>`;
-  const smtpHost = process.env.SMTP_HOST?.trim();
-  const smtpUser = process.env.SMTP_USER?.trim();
-  const rawPass = process.env.SMTP_PASS?.trim();
-  const smtpPass =
-    rawPass && smtpHost && smtpHost.toLowerCase().includes('gmail.com')
-      ? rawPass.replace(/\s+/g, '')
-      : rawPass;
-  const smtpPort = Number(process.env.SMTP_PORT) || 587;
-  const mailFrom =
-    process.env.MAIL_FROM?.trim() ||
-    (smtpUser ? `Beau Rivage <${smtpUser}>` : 'Beau Rivage Maison <concierge@beaurivage.maison>');
+  const safeRecipient = sanitizeHeaderValue(recipientEmail);
+  const safeSubject = sanitizeHeaderValue(subject);
+  const cfg = getSmtpConfig();
 
-  if (smtpHost && smtpUser && smtpPass) {
-    try {
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 8000,
-      });
-      const info = await transporter.sendMail({
-        from: mailFrom,
-        to: recipientEmail,
-        subject,
-        text: textContent,
-        html: htmlContent,
-      });
-      return {
-        sentTo: recipientEmail,
-        subject,
-        deliveryMode: 'smtp',
-        deliveryNote: `Delivered via ${smtpHost}`,
-        messageId: info.messageId || messageId,
-        htmlContent,
-        textContent,
-        sentAtIso,
-      };
-    } catch (err: any) {
-      const errCode = typeof err?.code === 'string' ? err.code : 'SMTP_ERROR';
-      console.warn('Configured SMTP send failed, returning confirmation mail archive:', errCode);
-      return {
-        sentTo: recipientEmail,
-        subject,
-        deliveryMode: 'inbox_preview',
-        deliveryNote: `SMTP dispatch failed (${errCode}). Check SMTP_HOST, SMTP_PORT, SMTP_USER, and 16-character App Password.`,
-        messageId,
-        htmlContent,
-        textContent,
-        sentAtIso,
-      };
+  if (cfg.configured) {
+    const portsToTry = cfg.isGmailHost
+      ? [cfg.smtpPort, cfg.smtpPort === 465 ? 587 : 465]
+      : [cfg.smtpPort];
+
+    let lastErrCode = 'SMTP_ERROR';
+    for (let i = 0; i < portsToTry.length; i += 1) {
+      const activePort = portsToTry[i];
+      try {
+        const transporter = createSmtpTransporter(cfg, activePort);
+        const info = await transporter.sendMail({
+          from: cfg.mailFrom,
+          to: safeRecipient,
+          subject: safeSubject,
+          text: textContent,
+          html: htmlContent,
+        });
+        return {
+          sentTo: safeRecipient,
+          subject: safeSubject,
+          deliveryMode: 'smtp',
+          deliveryNote: `Delivered directly to ${safeRecipient} via ${cfg.smtpHost}:${activePort}`,
+          messageId: info.messageId || messageId,
+          htmlContent,
+          textContent,
+          sentAtIso,
+        };
+      } catch (err: unknown) {
+        const e = err as { code?: unknown; responseCode?: unknown };
+        lastErrCode =
+          typeof e?.code === 'string'
+            ? e.code
+            : typeof e?.responseCode === 'number'
+              ? `SMTP_${e.responseCode}`
+              : 'SMTP_ERROR';
+        const isRetryableConn = ['ETIMEDOUT', 'ECONNECTION', 'ECONNREFUSED', 'ESOCKET'].includes(
+          lastErrCode
+        );
+        console.warn(
+          `SMTP send attempt failed on ${cfg.smtpHost}:${activePort}:`,
+          lastErrCode
+        );
+        if (!isRetryableConn) break;
+      }
     }
+
+    return {
+      sentTo: safeRecipient,
+      subject: safeSubject,
+      deliveryMode: 'inbox_preview',
+      deliveryNote: formatSmtpFailureHint(lastErrCode, cfg.isGmailHost),
+      messageId,
+      htmlContent,
+      textContent,
+      sentAtIso,
+    };
   }
 
   return {
-    sentTo: recipientEmail,
-    subject,
+    sentTo: safeRecipient,
+    subject: safeSubject,
     deliveryMode: 'inbox_preview',
     deliveryNote: 'SMTP secrets not set yet — showing in-app confirmation email only.',
     messageId,
@@ -171,12 +242,59 @@ async function createServer() {
   app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
+    const cfg = getSmtpConfig();
     res.json({
       ok: true,
       brand: 'Beau Rivage',
-      smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+      smtpConfigured: cfg.configured,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.post('/api/smtp/verify', async (req, res) => {
+    const authUser = await verifyBearerUser(req);
+    if (firebaseProjectId && !authUser) {
+      res.status(401).json({ error: 'Authentication required to verify SMTP delivery.' });
+      return;
+    }
+    const cfg = getSmtpConfig();
+    if (!cfg.configured) {
+      res.json({
+        configured: false,
+        ok: false,
+        message: 'SMTP environment variables are incomplete.',
+      });
+      return;
+    }
+    try {
+      const transporter = createSmtpTransporter(cfg);
+      await transporter.verify();
+      res.json({
+        configured: true,
+        ok: true,
+        host: cfg.smtpHost,
+        port: cfg.smtpPort,
+        secure: cfg.smtpPort === 465,
+        message: `Connected cleanly to ${cfg.smtpHost}:${cfg.smtpPort}`,
+      });
+    } catch (err: unknown) {
+      const e = err as { code?: unknown; responseCode?: unknown };
+      const code =
+        typeof e?.code === 'string'
+          ? e.code
+          : typeof e?.responseCode === 'number'
+            ? `SMTP_${e.responseCode}`
+            : 'SMTP_ERROR';
+      res.json({
+        configured: true,
+        ok: false,
+        host: cfg.smtpHost,
+        port: cfg.smtpPort,
+        secure: cfg.smtpPort === 465,
+        code,
+        message: `SMTP connection failed (${code}). Check host, port, username, and App Password.`,
+      });
+    }
   });
 
   app.get('/api/catalog', (req, res) => {
@@ -394,25 +512,107 @@ async function createServer() {
       }
 
       const { order, recipientEmail } = req.body ?? {};
-      if (!order || typeof order !== 'object' || !Array.isArray(order.items) || !order.orderNumber) {
+      if (
+        !order ||
+        typeof order !== 'object' ||
+        !Array.isArray(order.items) ||
+        order.items.length === 0 ||
+        order.items.length > 30 ||
+        typeof order.orderNumber !== 'string' ||
+        order.orderNumber.trim().length < 4
+      ) {
         res.status(400).json({ error: 'Valid order payload required.' });
         return;
       }
 
-      const targetEmail =
+      const requestedEmail =
         typeof recipientEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail.trim())
           ? recipientEmail.trim().slice(0, 120)
-          : authUser?.email || order.customerEmail || '';
+          : '';
+      const orderEmail =
+        typeof order.customerEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(order.customerEmail.trim())
+          ? order.customerEmail.trim().slice(0, 120)
+          : '';
+
+      // Prevent relay abuse: always send to the signed-in account email (or saved order email if auth email is absent)
+      const targetEmail = authUser?.email || orderEmail || requestedEmail;
       if (!targetEmail) {
         res.status(400).json({ error: 'Recipient email address is required.' });
         return;
       }
 
+      const safeItems: CustomerOrderItem[] = [];
+      for (const rawItem of order.items) {
+        const product = CATALOG.find((p) => p.id === rawItem?.productId);
+        const qty = Number(rawItem?.quantity);
+        if (!product || !Number.isInteger(qty) || qty < 1 || qty > 10) {
+          res.status(400).json({ error: 'Order contains invalid line items.' });
+          return;
+        }
+        safeItems.push({
+          productId: product.id,
+          slug: product.slug,
+          name: product.name,
+          category: product.category,
+          fabric: product.fabric,
+          imageUrl: product.imageUrl,
+          colorName: product.colors.find((c) => c.name === rawItem?.colorName)?.name || product.colors[0].name,
+          colorHex: product.colors.find((c) => c.name === rawItem?.colorName)?.hex || product.colors[0].hex,
+          size: typeof rawItem?.size === 'string' ? rawItem.size.trim().slice(0, 16) : product.sizes[0],
+          price: product.price,
+          quantity: qty,
+          estimatedDeliveryDate:
+            typeof rawItem?.estimatedDeliveryDate === 'string' ? rawItem.estimatedDeliveryDate.slice(0, 60) : undefined,
+          estimatedDeliveryLabel:
+            typeof rawItem?.estimatedDeliveryLabel === 'string' ? rawItem.estimatedDeliveryLabel.slice(0, 80) : undefined,
+        });
+      }
+
+      const speed: ShippingSpeed = order.shippingSpeed === 'express' ? 'express' : 'standard';
+      const totals = calculateBagTotals(safeItems, speed);
+      const addr = order.shippingAddress ?? {};
+
       const safeOrder: CustomerOrder = {
-        ...order,
-        userId: authUser?.uid || String(order.userId || ''),
+        id: String(order.id || 'order').slice(0, 80),
+        orderNumber: String(order.orderNumber).trim().slice(0, 40),
+        userId: authUser?.uid || String(order.userId || '').slice(0, 128),
         customerEmail: targetEmail,
+        paymentGateway: ['razorpay', 'stripe', 'cashfree'].includes(order.paymentGateway)
+          ? order.paymentGateway
+          : 'razorpay',
+        paymentMethod: ['upi', 'card', 'netbanking', 'wallet', 'emi', 'cod'].includes(order.paymentMethod)
+          ? order.paymentMethod
+          : 'card',
+        paymentStatus: order.paymentStatus === 'cod_pending' ? 'cod_pending' : 'paid',
+        paymentReference: String(order.paymentReference || 'VERIFIED').slice(0, 80),
+        orderStatus: 'confirmed',
+        shippingSpeed: speed,
+        estimatedDeliveryDate:
+          typeof order.estimatedDeliveryDate === 'string' ? order.estimatedDeliveryDate.slice(0, 60) : undefined,
+        estimatedDeliveryLabel:
+          typeof order.estimatedDeliveryLabel === 'string' ? order.estimatedDeliveryLabel.slice(0, 80) : undefined,
+        dispatchByLabel:
+          typeof order.dispatchByLabel === 'string' ? order.dispatchByLabel.slice(0, 60) : undefined,
+        subtotal: totals.subtotal,
+        shipping: totals.shipping,
+        tax: totals.tax,
+        total: totals.total,
+        items: safeItems,
+        shippingAddress: {
+          fullName: String(addr.fullName || 'Beau Rivage Client').slice(0, 80),
+          phone: String(addr.phone || '').slice(0, 20),
+          email: targetEmail,
+          line1: String(addr.line1 || '').slice(0, 160),
+          ...(typeof addr.landmark === 'string' && addr.landmark.trim()
+            ? { landmark: addr.landmark.trim().slice(0, 100) }
+            : {}),
+          city: String(addr.city || '').slice(0, 60),
+          state: String(addr.state || '').slice(0, 60),
+          postalCode: String(addr.postalCode || '').slice(0, 16),
+        },
+        createdAtIso: typeof order.createdAtIso === 'string' ? order.createdAtIso.slice(0, 60) : new Date().toISOString(),
       };
+
       const payload = buildOrderEmailPayload(safeOrder, targetEmail, resolveAppOrigin(req));
       const emailReceipt = await dispatchTransactionalEmail(
         targetEmail,
