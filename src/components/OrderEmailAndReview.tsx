@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, Mail, Send, Star, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { CustomerOrder, ProductReview } from '../types/fashion';
-import { formatINR } from '../utils/catalogLogic';
 
 function StarRatingInput({
   label,
@@ -54,16 +53,32 @@ export function OrderConfirmationMailModal({
   onClose,
   onJumpToReview,
 }: OrderConfirmationMailModalProps) {
+  const { formatPrice } = useStore();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
-  const recipient = order.customerEmail || order.shippingAddress.email || 'client@beaurivage.maison';
+  const recipient = order.customerEmail || order.shippingAddress.email || 'No email provided';
   const subject =
     order.emailReceipt?.subject ||
     `Beau Rivage Order Confirmed (${order.orderNumber}) — Expected Delivery ${order.estimatedDeliveryLabel || 'In 4 Business Days'}`;
   const deliveryHeadline = order.estimatedDeliveryLabel || 'Within 4 Business Days';
 
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[#0B0807]/75 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-[#0B0807]/75 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -128,7 +143,7 @@ export function OrderConfirmationMailModal({
             <Calendar className="w-5 h-5 text-[var(--accent-cognac)] shrink-0 mt-0.5" />
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--accent-cognac)]">
-                Guaranteed Delivery Date
+                Estimated Delivery Date
               </p>
               <p className="text-base font-semibold text-[var(--text-primary)] mt-0.5">
                 Arriving by {deliveryHeadline}
@@ -163,7 +178,7 @@ export function OrderConfirmationMailModal({
                   </p>
                 </div>
                 <span className="font-mono-tabular text-sm font-semibold text-[var(--text-primary)] shrink-0">
-                  {formatINR(item.price * item.quantity)}
+                  {formatPrice(item.price * item.quantity)}
                 </span>
               </div>
             ))}
@@ -202,7 +217,7 @@ export function OrderConfirmationMailModal({
                 Ref: {order.paymentReference}
               </p>
               <p className="text-[var(--text-primary)] font-semibold pt-1">
-                Total: {formatINR(order.total)} (
+                Total: {formatPrice(order.total)} (
                 {order.paymentStatus === 'paid' ? 'Paid' : 'COD Pending'})
               </p>
             </div>
@@ -262,13 +277,14 @@ interface DraftItemReview {
 }
 
 export function OrderReviewSection({ order }: { order: CustomerOrder }) {
-  const { user, reviews, submitOrderReviews } = useStore();
+  const { user, reviews, submitOrderReviews, navigate } = useStore();
 
   const existingOrderReviews = reviews.filter((r) => r.orderId === order.id);
 
   const [craftsmanshipRating, setCraftsmanshipRating] = useState(5);
   const [packagingRating, setPackagingRating] = useState(5);
   const [deliveryRating, setDeliveryRating] = useState(5);
+  const [reviewConsent, setReviewConsent] = useState(false);
   const [itemDrafts, setItemDrafts] = useState<Record<string, DraftItemReview>>(() => {
     const map: Record<string, DraftItemReview> = {};
     for (const item of order.items) {
@@ -304,6 +320,10 @@ export function OrderReviewSection({ order }: { order: CustomerOrder }) {
         return;
       }
     }
+    if (!reviewConsent) {
+      setErrorMsg('Please confirm that your review is honest and agree to public display under our Terms & Privacy Policy.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -314,7 +334,7 @@ export function OrderReviewSection({ order }: { order: CustomerOrder }) {
           orderId: order.id,
           orderNumber: order.orderNumber,
           userId: user?.uid || order.userId,
-          authorName: user?.displayName || order.shippingAddress.fullName || 'Verified Client',
+          authorName: user?.displayName || order.shippingAddress.fullName || 'Client',
           rating: entry.rating,
           fitFeedback: entry.fitFeedback,
           headline: entry.headline.trim(),
@@ -352,7 +372,7 @@ export function OrderReviewSection({ order }: { order: CustomerOrder }) {
         <div className="space-y-4">
           <div className="p-4 border border-[var(--accent-cognac)] bg-[var(--bg-surface)] flex items-center gap-3 text-sm text-[var(--text-primary)]">
             <CheckCircle2 className="w-5 h-5 text-[var(--accent-cognac)] shrink-0" />
-            <span>Your verified review for order {order.orderNumber} is published.</span>
+            <span>Your submitted review for order {order.orderNumber} is published.</span>
           </div>
           {existingOrderReviews.map((rev: ProductReview) => (
             <div
@@ -452,25 +472,63 @@ export function OrderReviewSection({ order }: { order: CustomerOrder }) {
                   </div>
 
                   <div className="space-y-3">
-                    <input
-                      type="text"
-                      value={draft.headline}
-                      onChange={(e) => updateDraft(item.productId, { headline: e.target.value })}
-                      placeholder="Review headline (e.g., Impeccable drape and clean stitching)"
-                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
-                    />
-                    <textarea
-                      rows={3}
-                      value={draft.comment}
-                      onChange={(e) => updateDraft(item.productId, { comment: e.target.value })}
-                      placeholder="Share details on textile weight, stitching, fit, packaging, and delivery..."
-                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
-                    />
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`rev-head-${item.productId}`}
+                        className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-primary)]"
+                      >
+                        Review Headline
+                      </label>
+                      <input
+                        id={`rev-head-${item.productId}`}
+                        type="text"
+                        value={draft.headline}
+                        onChange={(e) => updateDraft(item.productId, { headline: e.target.value })}
+                        placeholder="e.g., Clean stitching and comfortable drape"
+                        className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`rev-body-${item.productId}`}
+                        className="block text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--text-primary)]"
+                      >
+                        Review Comment
+                      </label>
+                      <textarea
+                        id={`rev-body-${item.productId}`}
+                        rows={3}
+                        value={draft.comment}
+                        onChange={(e) => updateDraft(item.productId, { comment: e.target.value })}
+                        placeholder="Share honest details on fabric, stitching, fit, packaging, and delivery..."
+                        className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+                      />
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
+
+          <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed">
+            <input
+              type="checkbox"
+              checked={reviewConsent}
+              onChange={(e) => setReviewConsent(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[var(--accent-cognac)] shrink-0"
+            />
+            <span>
+              I confirm this review reflects my honest experience and consent to publishing my display name and review under the{' '}
+              <button type="button" onClick={() => navigate('/terms')} className="underline text-[var(--accent-cognac)]">
+                Terms
+              </button>{' '}
+              and{' '}
+              <button type="button" onClick={() => navigate('/privacy')} className="underline text-[var(--accent-cognac)]">
+                Privacy Policy
+              </button>
+              .
+            </span>
+          </label>
 
           {errorMsg && (
             <div

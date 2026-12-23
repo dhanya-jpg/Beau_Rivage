@@ -3,9 +3,10 @@ import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
 import { EDITORIAL_IMAGES } from '../data/pages';
+import { formatCurrencyRange } from '../utils/currency';
 
 export function HomePage() {
-  const { navigate } = useStore();
+  const { navigate, currency, formatPrice } = useStore();
 
   const signatureDrops = CATALOG.filter((p) => p.isBestseller).slice(0, 8);
 
@@ -69,19 +70,23 @@ export function HomePage() {
           />
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#161210]/95 via-[#161210]/60 sm:via-[#161210]/35 to-[#161210]/15"
+            className="absolute inset-0 bg-gradient-to-t from-[#161210]/95 via-[#161210]/60 sm:via-[#161210]/40 to-[#161210]/20"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#161210]/80 via-[#161210]/30 to-transparent"
           />
 
           <div className="relative z-10 max-w-[1440px] w-full mx-auto px-4 sm:px-8 pb-12 sm:pb-16 pt-24">
             <div className="max-w-2xl space-y-5">
-              <p className="text-xs tracking-[0.22em] uppercase text-[#C69D58] font-medium">
+              <p className="text-xs tracking-[0.22em] uppercase text-[#E5C17A] font-medium">
                 Autumn · Riviera Collection 2026
               </p>
               <h1 className="font-display text-4xl sm:text-6xl lg:text-[64px] font-medium leading-[1.04] tracking-tight text-balance">
                 Tailored restraint for the modern wardrobe.
               </h1>
               <p className="text-sm sm:text-base text-[#EAE1D4]/90 max-w-xl leading-relaxed">
-                Belgian flax blazers, mulberry silk dresses, automatic timepieces, and Tuscan leather goods—crafted in small batches and priced transparently between ₹3,000 and ₹10,000.
+                Belgian flax blazers, mulberry silk dresses, automatic timepieces, and Tuscan leather goods—crafted in small batches and priced transparently between {formatPrice(3000)} and {formatPrice(10000)}.
               </p>
               <div className="pt-2 flex flex-wrap items-center gap-4">
                 <button
@@ -197,7 +202,7 @@ export function HomePage() {
               Signature Atelier Pieces
             </h2>
             <p className="text-sm text-[var(--text-secondary)]">
-              Crafted from noble European and Japanese textiles between ₹3,000 and ₹10,000.
+              Crafted from noble European and Japanese textiles between {formatPrice(3000)} and {formatPrice(10000)}.
             </p>
           </div>
           <button
@@ -238,13 +243,15 @@ export function HomePage() {
                 Direct from European mills, without traditional luxury markups.
               </h2>
               <p className="text-sm text-[#CFC4B4] leading-relaxed">
-                By partnering directly with weavers in Biella, Como, Normandy, and Okayama, Beau Rivage delivers heirloom construction strictly between ₹3,000 and ₹10,000.
+                By partnering directly with weavers in Biella, Como, Normandy, and Okayama, Beau Rivage delivers heirloom construction strictly between {formatPrice(3000)} and {formatPrice(10000)}.
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-4 pt-6 border-t border-[var(--header-border)]">
               <div>
-                <p className="font-mono-tabular text-lg font-semibold text-[#C69D58]">₹3k–10k</p>
+                <p className="font-mono-tabular text-lg font-semibold text-[#C69D58]">
+                  {formatCurrencyRange(3000, 10000, currency)}
+                </p>
                 <p className="text-xs text-[#B8AB99] mt-1">Fair Atelier Range</p>
               </div>
               <div>

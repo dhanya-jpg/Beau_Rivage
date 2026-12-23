@@ -37,13 +37,22 @@ import {
 import type {
   BagLineItem,
   ColorVariant,
+  CurrencyCode,
   CustomerOrder,
   EmailReceiptSummary,
   Product,
   ProductReview,
   ShippingAddress,
+  SignInAlertSummary,
 } from '../types/fashion';
 import { buildBagItemId, calculateBagTotals, type BagTotals } from '../utils/catalogLogic';
+import {
+  CURRENCY_STORAGE_KEY,
+  DEFAULT_CURRENCY,
+  formatCurrency,
+  normalizeCurrency,
+} from '../utils/currency';
+import { sendGmailMessage } from '../utils/workspaceApi';
 
 interface UserProfileData {
   uid: string;
@@ -62,11 +71,16 @@ interface StoreContextValue {
   setPostAuthRedirect: (path: string | null) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  currency: CurrencyCode;
+  setCurrency: (code: CurrencyCode) => void;
+  formatPrice: (amountInr: number) => string;
   user: User | null;
   authReady: boolean;
   workspaceAccessToken: string | null;
   connectWorkspaceGoogle: () => Promise<string | null>;
   clearWorkspaceToken: () => void;
+  lastSignInAlert: SignInAlertSummary | null;
+  notifyAfterSignIn: (firebaseUser: User, action?: 'signin' | 'signup') => Promise<SignInAlertSummary | null>;
   profile: UserProfileData | null;
   bag: BagLineItem[];
   bagTotals: BagTotals;
@@ -142,11 +156,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
+  const [currency, setCurrencyState] = useState<CurrencyCode>(() => {
+    try {
+      return normalizeCurrency(window.localStorage.getItem(CURRENCY_STORAGE_KEY));
+    } catch {
+      return DEFAULT_CURRENCY;
+    }
+  });
+  const setCurrency = useCallback((code: CurrencyCode) => {
+    const normalized = normalizeCurrency(code);
+    setCurrencyState(normalized);
+    try {
+      window.localStorage.setItem(CURRENCY_STORAGE_KEY, normalized);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+  const formatPrice = useCallback(
+    (amountInr: number) => formatCurrency(amountInr, currency),
+    [currency]
+  );
+
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [workspaceAccessToken, setWorkspaceAccessToken] = useState<string | null>(() =>
     getCachedWorkspaceAccessToken()
   );
+  const [lastSignInAlert, setLastSignInAlert] = useState<SignInAlertSummary | null>(null);
   const [postAuthRedirect, setPostAuthRedirect] = useState<string | null>(null);
   const [profile, setProfile] = useState<UserProfileData | null>(null);
   const [bag, setBag] = useState<BagLineItem[]>(() => readLocalJson(GUEST_BAG_KEY, []));
@@ -199,11 +235,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const syncUserFirestoreData = useCallback(async (firebaseUser: User) => {
     if (!firebaseUser.emailVerified) {
-      // Allow client state to work safely until user verifies email for verified Firestore writes
+      // Allow client state to work safely for phone-authenticated or unverified-email sessions
       setProfile({
         uid: firebaseUser.uid,
-        displayName: firebaseUser.displayName || 'Beau Rivage Guest',
+        displayName:
+          firebaseUser.displayName || firebaseUser.phoneNumber || 'Beau Rivage Guest',
         email: firebaseUser.email || '',
+        phone: firebaseUser.phoneNumber || undefined,
         photoURL: firebaseUser.photoURL || undefined,
       });
       return;
@@ -570,6 +608,85 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [wishlistIds]
   );
 
+  const notifyAfterSignIn = useCallback(
+    async (
+      firebaseUser: User,
+      action: 'signin' | 'signup' = 'signin',
+      googleAccessTokenOverride?: string | null
+    ): Promise<SignInAlertSummary | null> => {
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        const res = await fetch('/api/auth/notify-signin', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ action }),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as { sent?: boolean; alert?: SignInAlertSummary };
+        let alert = data.alert || null;
+        if (!alert) return null;
+
+        // If server SMTP did not deliver the email alert and we hold a live Gmail token, send via Gmail API
+        const activeGmailToken = googleAccessTokenOverride ?? getCachedWorkspaceAccessToken();
+        if (
+          alert.channel === 'email' &&
+          alert.deliveryMode === 'unconfigured' &&
+          activeGmailToken &&
+          firebaseUser.email &&
+          alert.subject &&
+          alert.textContent
+        ) {
+          try {
+            await sendGmailMessage(activeGmailToken, {
+              to: firebaseUser.email,
+              subject: alert.subject,
+              textBody: alert.textContent,
+              htmlBody: alert.htmlContent,
+            });
+            alert = {
+              ...alert,
+              deliveryMode: 'gmail_api',
+              deliveryNote: `Security email sent directly via Gmail to ${firebaseUser.email}`,
+            };
+          } catch {
+            // Keep honest SMTP notice if Gmail fallback is rejected
+          }
+        }
+
+        // Do not retain bulky HTML body in React state beyond sending
+        const compactAlert: SignInAlertSummary = {
+          channel: alert.channel,
+          target: alert.target,
+          provider: alert.provider,
+          action: alert.action,
+          deliveryMode: alert.deliveryMode,
+          deliveryNote: alert.deliveryNote,
+          sentAtIso: alert.sentAtIso,
+        };
+        setLastSignInAlert(compactAlert);
+
+        if (compactAlert.deliveryMode === 'smtp' || compactAlert.deliveryMode === 'gmail_api') {
+          showToast(`Sign-in alert emailed to ${compactAlert.target}`);
+        } else if (compactAlert.deliveryMode === 'twilio') {
+          showToast(`Sign-in alert sent via SMS to ${compactAlert.target}`);
+        } else if (compactAlert.deliveryMode === 'unconfigured') {
+          showToast(
+            compactAlert.channel === 'sms'
+              ? 'Signed in. Add Twilio secrets to enable live SMS sign-in alerts.'
+              : 'Signed in. Alert email could not be dispatched right now.'
+          );
+        }
+        return compactAlert;
+      } catch {
+        return null;
+      }
+    },
+    [showToast]
+  );
+
   const connectWorkspaceGoogle = useCallback(async (): Promise<string | null> => {
     const result = await signInWithPopup(auth, googleProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -590,8 +707,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
-    await connectWorkspaceGoogle();
-  }, [connectWorkspaceGoogle]);
+    const token = await connectWorkspaceGoogle();
+    if (auth.currentUser) {
+      void notifyAfterSignIn(auth.currentUser, 'signin', token);
+    }
+  }, [connectWorkspaceGoogle, notifyAfterSignIn]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
@@ -601,8 +721,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } else {
         showToast('Welcome back to Beau Rivage');
       }
+      void notifyAfterSignIn(cred.user, 'signin');
     },
-    [showToast]
+    [notifyAfterSignIn, showToast]
   );
 
   const signUpWithEmail = useCallback(
@@ -611,13 +732,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await updateProfile(cred.user, { displayName: name.slice(0, 80) });
       await sendEmailVerification(cred.user).catch(() => undefined);
       showToast('Account created. Verification email sent.');
+      void notifyAfterSignIn(cred.user, 'signup');
     },
-    [showToast]
+    [notifyAfterSignIn, showToast]
   );
 
   const signOut = useCallback(async () => {
     clearCachedWorkspaceAccessToken();
     setWorkspaceAccessToken(null);
+    setLastSignInAlert(null);
     await firebaseSignOut(auth);
     showToast('Signed out of Beau Rivage');
     navigate('/');
@@ -808,11 +931,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setPostAuthRedirect,
         theme,
         toggleTheme,
+        currency,
+        setCurrency,
+        formatPrice,
         user,
         authReady,
         workspaceAccessToken,
         connectWorkspaceGoogle,
         clearWorkspaceToken,
+        lastSignInAlert,
+        notifyAfterSignIn,
         profile,
         bag,
         bagTotals,

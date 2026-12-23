@@ -255,20 +255,27 @@ export const PAGE_DIRECTORY: PageMeta[] = [
   },
   {
     path: '/contact',
-    title: 'Atelier Concierge & Boutiques',
+    title: 'Client Support & Inquiry Form',
     eyebrow: 'Client Care · Contact',
-    description: 'Private styling appointments in Mumbai, New Delhi, Bengaluru, and virtual concierge.',
+    description: 'Send a demo styling inquiry and review operator contact placeholders.',
     group: 'care',
   },
 
-  // Shopping & Account (7 -> Total 36+ static routes + dynamic /product/:slug & /order/:id)
+  // Legal & Compliance (5)
+  { path: '/privacy', title: 'Privacy Policy & Data Collection', eyebrow: 'Legal · Privacy', description: 'What user data is collected, retention, third-party processors, and user rights.', group: 'care' },
+  { path: '/terms', title: 'Terms and Conditions', eyebrow: 'Legal · Terms', description: 'Storefront terms, demo checkout notice, pricing, reviews, and image IP notices.', group: 'care' },
+  { path: '/cookies', title: 'Cookie & Local Storage Policy', eyebrow: 'Legal · Cookies', description: 'Exact browser storage keys, session memory tokens, and preference controls.', group: 'care' },
+  { path: '/refund-policy', title: 'Refund & Cancellation Policy', eyebrow: 'Legal · Returns', description: '14-day return window, damaged items, cancellations, and refund timelines.', group: 'care' },
+  { path: '/legal', title: 'Business Details, Third-Party & Local Laws', eyebrow: 'Legal · Disclosures', description: 'Business placeholders, third-party services, copyrighted image notice, and applicable laws.', group: 'care' },
+
+  // Shopping & Account (7 -> Total 41+ static routes + dynamic /product/:slug & /order/:id)
   { path: '/shop', title: 'Complete Collection', eyebrow: 'Catalogue', description: 'Explore every garment, footwear piece, and leather accessory.', group: 'department' },
   { path: '/search', title: 'Search & Style Discovery', eyebrow: 'Discovery', description: 'Find silhouettes by fabric, aesthetic, niche, or budget.', group: 'department' },
   { path: '/wishlist', title: 'Saved Wishlist', eyebrow: 'Curated Picks', description: 'Pieces you have reserved for consideration.', group: 'account' },
   { path: '/bag', title: 'Shopping Bag', eyebrow: 'Your Selection', description: 'Review garments, sizes, and quantities before checkout.', group: 'account' },
-  { path: '/checkout', title: 'Secure Payment Gateway', eyebrow: 'Checkout', description: 'Encrypted UPI, Card, NetBanking, or verified Cash on Delivery.', group: 'account' },
-  { path: '/orders', title: 'Order History & Tracking', eyebrow: 'Your Orders', description: 'Real-time shipment status and verified receipts.', group: 'account' },
-  { path: '/auth', title: 'Sign In or Create Account', eyebrow: 'Maison Membership', description: 'Permanent synchronized access across bag, wishlist, and order receipts.', group: 'account' },
+  { path: '/checkout', title: 'Demo Payment Gateway', eyebrow: 'Checkout', description: 'Simulated UPI, Card, NetBanking, Wallet, EMI, or COD checkout validation.', group: 'account' },
+  { path: '/orders', title: 'Order History & Tracking', eyebrow: 'Your Orders', description: 'Order records, estimated delivery windows, and email receipts.', group: 'account' },
+  { path: '/auth', title: 'Sign In or Create Account', eyebrow: 'Maison Membership', description: 'Synchronized access across bag, wishlist, and order receipts.', group: 'account' },
   { path: '/account', title: 'Client Profile & Addresses', eyebrow: 'Account Settings', description: 'Manage saved delivery addresses and preferred fashion aesthetics.', group: 'account' },
   { path: '/workspace', title: 'Gmail & Google Drive Atelier', eyebrow: 'Google Workspace', description: 'Send order receipts via Gmail and archive invoices or lookbooks in Google Drive.', group: 'account' },
 ];

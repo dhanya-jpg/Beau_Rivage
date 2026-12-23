@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { PhoneSignInForm } from './PhoneSignInForm';
 
 export function CheckoutAuthGate() {
-  const { signInWithGoogle, signInWithEmail, signUpWithEmail } = useStore();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signup');
+  const { signInWithGoogle, signInWithEmail, signUpWithEmail, navigate } = useStore();
+  const [mode, setMode] = useState<'signin' | 'signup' | 'phone'>('signup');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -34,6 +36,10 @@ export function CheckoutAuthGate() {
     }
     if (mode === 'signup' && fullName.trim().length < 2) {
       setErrorMsg('Enter your full name to create your account.');
+      return;
+    }
+    if (mode === 'signup' && !consentAccepted) {
+      setErrorMsg('Please agree to the Privacy Policy and Terms & Conditions to create your account.');
       return;
     }
 
@@ -94,20 +100,20 @@ export function CheckoutAuthGate() {
           <div className="h-px flex-1 bg-[var(--border-hairline)]" />
         </div>
 
-        <div className="grid grid-cols-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
+        <div className="grid grid-cols-3 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
           <button
             type="button"
             onClick={() => {
               setMode('signup');
               setErrorMsg(null);
             }}
-            className={`py-2 text-xs font-medium tracking-[0.12em] uppercase transition-colors ${
+            className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
               mode === 'signup'
                 ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
                 : 'text-[var(--text-secondary)]'
             }`}
           >
-            Create Account
+            Sign Up
           </button>
           <button
             type="button"
@@ -115,7 +121,7 @@ export function CheckoutAuthGate() {
               setMode('signin');
               setErrorMsg(null);
             }}
-            className={`py-2 text-xs font-medium tracking-[0.12em] uppercase transition-colors ${
+            className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
               mode === 'signin'
                 ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
                 : 'text-[var(--text-secondary)]'
@@ -123,8 +129,28 @@ export function CheckoutAuthGate() {
           >
             Sign In
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('phone');
+              setErrorMsg(null);
+            }}
+            className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
+              mode === 'phone'
+                ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            Phone SMS
+          </button>
         </div>
 
+        {mode === 'phone' ? (
+          <PhoneSignInForm
+            onSuccess={() => undefined}
+            submitLabel="Verify & Continue to Address"
+          />
+        ) : (
         <form autoComplete="off" onSubmit={handleSubmit} className="space-y-4">
           {mode === 'signup' && (
             <div className="space-y-1.5">
@@ -179,6 +205,28 @@ export function CheckoutAuthGate() {
             />
           </div>
 
+          {mode === 'signup' && (
+            <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed">
+              <input
+                type="checkbox"
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--accent-cognac)] shrink-0"
+              />
+              <span>
+                I agree to the{' '}
+                <button type="button" onClick={() => navigate('/terms')} className="underline text-[var(--accent-cognac)]">
+                  Terms &amp; Conditions
+                </button>{' '}
+                and{' '}
+                <button type="button" onClick={() => navigate('/privacy')} className="underline text-[var(--accent-cognac)]">
+                  Privacy Policy
+                </button>
+                .
+              </span>
+            </label>
+          )}
+
           {errorMsg && (
             <div
               role="alert"
@@ -200,6 +248,7 @@ export function CheckoutAuthGate() {
                 : 'Sign In & Continue to Address'}
           </button>
         </form>
+        )}
 
         <div className="pt-3 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">

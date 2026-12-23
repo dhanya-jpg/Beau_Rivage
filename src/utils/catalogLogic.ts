@@ -488,10 +488,10 @@ export function buildOrderEmailPayload(
       <tr>
         <td style="padding:28px 32px;font-family:sans-serif;">
           <div style="background:#f8f4ed;border:1px solid #e6dfd5;padding:16px 20px;margin-bottom:24px;">
-            <div style="font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:#9d5d2b;font-weight:700;">Guaranteed Delivery Window</div>
+            <div style="font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:#9d5d2b;font-weight:700;">Estimated Delivery Window</div>
             <div style="font-size:17px;font-weight:600;color:#1b1512;margin-top:4px;">Arriving by ${escapeHtml(deliveryHeadline)}</div>
             <div style="font-size:12px;color:#6c6055;margin-top:4px;">
-              Courier Dispatch: ${escapeHtml(order.dispatchByLabel || 'Within 24 Hours')} · ${order.shippingSpeed === 'express' ? 'Express Priority Air' : 'Insured Atelier Courier'}
+              Courier Dispatch: ${escapeHtml(order.dispatchByLabel || 'Within 24 Hours')} · ${order.shippingSpeed === 'express' ? 'Express Priority Air' : 'Insured Courier'}
             </div>
           </div>
 
@@ -505,7 +505,7 @@ export function buildOrderEmailPayload(
             <tr><td style="padding:4px 0;">Insured Courier</td><td style="text-align:right;font-family:monospace;">${order.shipping === 0 ? 'Complimentary' : escapeHtml(formatINR(order.shipping))}</td></tr>
             <tr><td style="padding:4px 0;">GST (5%)</td><td style="text-align:right;font-family:monospace;">${escapeHtml(formatINR(order.tax))}</td></tr>
             <tr>
-              <td style="padding:10px 0 0;border-top:1px solid #e6dfd5;font-weight:700;color:#1b1512;font-size:15px;">Total (${order.paymentStatus === 'paid' ? 'Paid' : 'Pay on Delivery'})</td>
+              <td style="padding:10px 0 0;border-top:1px solid #e6dfd5;font-weight:700;color:#1b1512;font-size:15px;">Total (${order.paymentStatus === 'paid' ? 'Paid (Demo)' : 'Pay on Delivery'})</td>
               <td style="padding:10px 0 0;border-top:1px solid #e6dfd5;text-align:right;font-family:monospace;font-weight:700;color:#1b1512;font-size:15px;">${escapeHtml(formatINR(order.total))}</td>
             </tr>
           </table>
@@ -522,7 +522,7 @@ export function buildOrderEmailPayload(
             <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#c69d58;">Tell Us How Everything Felt</div>
             <h3 style="margin:8px 0;font-family:Georgia,serif;font-size:20px;font-weight:500;">Review Your Garments, Packaging &amp; Delivery</h3>
             <p style="margin:0 0 18px;font-size:13px;color:#cfc4b4;line-height:1.5;">
-              Your feedback on textile weight, stitching finish, fit accuracy, packaging, and courier delivery helps our Biella &amp; Paris ateliers craft better batches.
+              Share honest feedback on fabric, stitching, fit accuracy, packaging, and the storefront experience.
             </p>
             <a href="${escapeHtml(reviewUrl)}" style="display:inline-block;padding:12px 26px;background:#b46331;color:#fbf8f3;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;">
               Review Items &amp; Experience
@@ -530,7 +530,7 @@ export function buildOrderEmailPayload(
           </div>
 
           <p style="margin:20px 0 0;font-size:11px;color:#7b6f64;text-align:center;">
-            Sent to ${escapeHtml(recipientEmail)} · Beau Rivage Concierge · Mumbai · New Delhi · Paris
+            Sent to ${escapeHtml(recipientEmail)} · Beau Rivage Demo Storefront
           </p>
         </td>
       </tr>

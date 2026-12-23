@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
+import { useStore } from '../context/StoreContext';
 import {
   CATALOG,
   FABRIC_OPTIONS,
@@ -18,9 +19,9 @@ import {
   CATEGORY_LABELS_BY_DEPT,
   DEFAULT_FILTERS,
   filterAndSortProducts,
-  formatINR,
   getDepartmentNiches,
 } from '../utils/catalogLogic';
+import { formatCurrencyCompact } from '../utils/currency';
 
 interface CatalogPageProps {
   routePath: string;
@@ -63,6 +64,7 @@ function deriveInitialFilters(routePath: string, routeSearch = ''): CatalogFilte
 }
 
 export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
+  const { currency, formatPrice } = useStore();
   const [filters, setFilters] = useState<CatalogFilterState>(() =>
     deriveInitialFilters(routePath, routeSearch)
   );
@@ -236,7 +238,7 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
             Price Ceiling
           </span>
           <span className="font-mono-tabular text-xs text-[var(--accent-cognac)] font-medium">
-            {formatINR(filters.minPrice)} – {formatINR(filters.maxPrice)}
+            {formatPrice(filters.minPrice)} – {formatPrice(filters.maxPrice)}
           </span>
         </div>
         <input
@@ -244,7 +246,7 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
           min={3000}
           max={10000}
           step={250}
-          aria-label="Maximum price in INR"
+          aria-label="Maximum price filter"
           value={filters.maxPrice}
           onChange={(e) =>
             setFilters((f) => ({
@@ -256,10 +258,22 @@ export function CatalogPage({ routePath, routeSearch = '' }: CatalogPageProps) {
         />
         <div className="flex gap-1.5 flex-wrap">
           {[
-            { label: 'All (₹3k–10k)', min: 3000, max: 10000 },
-            { label: 'Under ₹5,000', min: 3000, max: 5000 },
-            { label: '₹5,000 – ₹7,500', min: 5000, max: 7500 },
-            { label: '₹7,500 – ₹10,000', min: 7500, max: 10000 },
+            {
+              label: `All (${formatCurrencyCompact(3000, currency)}–${formatCurrencyCompact(10000, currency)})`,
+              min: 3000,
+              max: 10000,
+            },
+            { label: `Under ${formatCurrencyCompact(5000, currency)}`, min: 3000, max: 5000 },
+            {
+              label: `${formatCurrencyCompact(5000, currency)} – ${formatCurrencyCompact(7500, currency)}`,
+              min: 5000,
+              max: 7500,
+            },
+            {
+              label: `${formatCurrencyCompact(7500, currency)} – ${formatCurrencyCompact(10000, currency)}`,
+              min: 7500,
+              max: 10000,
+            },
           ].map((bracket) => {
             const active =
               filters.minPrice === bracket.min && filters.maxPrice === bracket.max;

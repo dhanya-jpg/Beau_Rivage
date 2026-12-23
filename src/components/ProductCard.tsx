@@ -2,7 +2,6 @@ import React from 'react';
 import { Heart, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import type { Product } from '../types/fashion';
-import { formatINR } from '../utils/catalogLogic';
 import { GarmentStudioPlate } from './GarmentStudioPlate';
 
 interface ProductCardProps {
@@ -11,7 +10,7 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, priority = false }: ProductCardProps) {
-  const { navigate, addToBag, toggleWishlist, isWishlisted } = useStore();
+  const { navigate, addToBag, toggleWishlist, isWishlisted, formatPrice } = useStore();
   const primaryColor = product.colors[0];
   const wishlisted = isWishlisted(product.id);
 
@@ -112,15 +111,19 @@ export function ProductCard({ product, priority = false }: ProductCardProps) {
         <div className="pt-2 border-t border-[var(--border-hairline)] flex items-baseline justify-between">
           <div className="flex items-baseline gap-2">
             <span className="font-mono-tabular text-[15px] font-semibold text-[var(--text-primary)]">
-              {formatINR(product.price)}
+              {formatPrice(product.price)}
             </span>
             {product.compareAtPrice && (
               <span className="font-mono-tabular text-xs text-[var(--text-secondary)] line-through">
-                {formatINR(product.compareAtPrice)}
+                {formatPrice(product.compareAtPrice)}
               </span>
             )}
           </div>
-          <span className="text-[11px] text-[var(--text-secondary)] font-mono-tabular">
+          <span
+            title="Illustrative preview score (not a verified review average)"
+            aria-label={`Illustrative preview rating ${product.rating.toFixed(1)} out of 5`}
+            className="text-[11px] text-[var(--text-secondary)] font-mono-tabular"
+          >
             ★ {product.rating.toFixed(1)}
           </span>
         </div>

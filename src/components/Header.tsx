@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Heart, Menu, Moon, Search, ShoppingBag, Sun, User, X } from 'lucide-react';
+import { Globe, Heart, Menu, Moon, Search, ShoppingBag, Sun, User, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import type { CurrencyCode } from '../types/fashion';
 import { CATEGORY_LABELS_BY_DEPT } from '../utils/catalogLogic';
+import { CURRENCY_LIST } from '../utils/currency';
 
 type MegaMenuKey = 'women' | 'men' | 'edits' | null;
 
@@ -11,6 +13,9 @@ export function Header() {
     currentPath,
     theme,
     toggleTheme,
+    currency,
+    setCurrency,
+    formatPrice,
     bagTotals,
     wishlistIds,
     user,
@@ -66,10 +71,10 @@ export function Header() {
       <div className="bg-[#0E0B09] border-b border-[var(--header-border)] text-[10px] sm:text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">
         <div className="max-w-[1440px] mx-auto px-3 sm:px-8 py-1.5 flex items-center justify-between gap-4">
           <span className="truncate">
-            Complimentary insured courier above ₹5,000 · European &amp; Japanese Textiles
+            Complimentary insured courier above {formatPrice(5000)} · European &amp; Japanese Textiles
           </span>
           <span className="hidden sm:inline whitespace-nowrap text-[#D8CEC0]">
-            Transparent Atelier Range ₹3,000 – ₹10,000
+            Transparent Atelier Range {formatPrice(3000)} – {formatPrice(10000)}
           </span>
         </div>
       </div>
@@ -102,7 +107,7 @@ export function Header() {
             >
               Beau Rivage
             </a>
-            <span className="br-header-scroll-badge hidden xl:inline-block text-[10px] tracking-[0.18em] uppercase text-[#C69D58] border-l border-[var(--header-border)] pl-3 whitespace-nowrap">
+            <span className="br-header-scroll-badge hidden 2xl:inline-block text-[10px] tracking-[0.18em] uppercase text-[#C69D58] border-l border-[var(--header-border)] pl-3 whitespace-nowrap">
               Maison 2026
             </span>
           </div>
@@ -183,8 +188,27 @@ export function Header() {
             </button>
           </nav>
 
-          {/* Zone 3: Theme Toggle + Compact Actions + Saddle Cognac Bag CTA */}
-          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+          {/* Zone 3: Currency Switcher + Theme Toggle + Compact Actions + Saddle Cognac Bag CTA */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <label
+              className="hidden sm:flex items-center gap-1 h-7 sm:h-9 px-1.5 border border-[var(--header-border)] text-[var(--header-muted)] hover:border-[#C69D58]/60 transition-colors shrink-0"
+              title="Display currency (approximate reference FX rates; settled in INR)"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#C69D58] shrink-0" />
+              <select
+                aria-label="Select display currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                className="bg-transparent text-[10px] sm:text-[11px] font-medium tracking-[0.06em] text-[var(--header-text)] focus:outline-none cursor-pointer pr-0.5"
+              >
+                {CURRENCY_LIST.map((c) => (
+                  <option key={c.code} value={c.code} className="bg-[#1A1411] text-[#FBF8F3]">
+                    {c.shortLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -197,7 +221,7 @@ export function Header() {
               ) : (
                 <Sun className="w-3.5 h-3.5 text-[#C69D58]" />
               )}
-              <span className="hidden lg:inline">{theme === 'light' ? 'Dark' : 'Light'}</span>
+              <span className="hidden xl:inline">{theme === 'light' ? 'Dark' : 'Light'}</span>
             </button>
 
             <button
@@ -331,18 +355,37 @@ export function Header() {
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="md:hidden border-t border-[var(--header-border)] bg-[#1A1411] text-[#FBF8F3] max-h-[80vh] overflow-y-auto px-6 py-6 space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--header-border)]">
-              <span className="text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">
-                Appearance
-              </span>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="px-3 py-1.5 border border-[var(--header-border)] text-xs uppercase tracking-[0.12em] flex items-center gap-2 text-[#FBF8F3]"
-              >
-                {theme === 'light' ? <Moon className="w-3.5 h-3.5 text-[#C69D58]" /> : <Sun className="w-3.5 h-3.5 text-[#C69D58]" />}
-                <span>{theme === 'light' ? 'Switch to Dark Theme' : 'Switch to Light Theme'}</span>
-              </button>
+            <div className="space-y-3 pb-3 border-b border-[var(--header-border)]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">
+                  Currency
+                </span>
+                <select
+                  aria-label="Select display currency (mobile)"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                  className="px-3 py-1.5 border border-[var(--header-border)] bg-[#0E0B09] text-xs tracking-[0.08em] text-[#FBF8F3]"
+                >
+                  {CURRENCY_LIST.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">
+                  Appearance
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="px-3 py-1.5 border border-[var(--header-border)] text-xs uppercase tracking-[0.12em] flex items-center gap-2 text-[#FBF8F3]"
+                >
+                  {theme === 'light' ? <Moon className="w-3.5 h-3.5 text-[#C69D58]" /> : <Sun className="w-3.5 h-3.5 text-[#C69D58]" />}
+                  <span>{theme === 'light' ? 'Dark Theme' : 'Light Theme'}</span>
+                </button>
+              </div>
             </div>
 
             <div className="space-y-3">

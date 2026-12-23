@@ -201,3 +201,19 @@ export interface PageMeta {
   group: 'department' | 'category' | 'edit' | 'maison' | 'care' | 'account';
   heroImage?: string;
 }
+
+export type CurrencyCode = 'INR' | 'USD' | 'CAD' | 'AUD' | 'EUR' | 'GBP';
+
+export interface SignInAlertSummary {
+  channel: 'email' | 'sms';
+  target: string;
+  provider: string;
+  action: 'signin' | 'signup';
+  deliveryMode: 'smtp' | 'gmail_api' | 'twilio' | 'unconfigured' | 'cooldown';
+  deliveryNote: string;
+  sentAtIso: string;
+  subject?: string;
+  htmlContent?: string;
+  textContent?: string;
+}
+

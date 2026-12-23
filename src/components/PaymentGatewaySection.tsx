@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   Building2,
   CalendarClock,
@@ -12,11 +13,11 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 import type { PaymentGatewayBrand, PaymentMethod } from '../types/fashion';
 import {
   detectCardBrand,
   formatCardNumber,
-  formatINR,
 } from '../utils/catalogLogic';
 import { QrMatrixSvg } from './QrMatrixSvg';
 
@@ -108,6 +109,7 @@ export function PaymentGatewaySection({
   onChange,
   errorMsg,
 }: PaymentGatewaySectionProps) {
+  const { formatPrice } = useStore();
   const cardBrand = detectCardBrand(state.cardNumber);
   const upiQrPayload = `upi://pay?pa=beaurivage@icici&pn=Beau%20Rivage%20Maison&tn=${encodeURIComponent(orderSummaryLabel)}&am=${totalAmount}&cu=INR`;
 
@@ -266,7 +268,7 @@ export function PaymentGatewaySection({
                   Merchant VPA: <span className="font-mono-tabular text-[var(--text-primary)]">beaurivage@icici</span>
                 </p>
                 <p className="text-[var(--text-secondary)]">
-                  Payable Amount: <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">{formatINR(totalAmount)}</span>
+                  Payable Amount: <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">{formatPrice(totalAmount)}</span>
                 </p>
                 <p className="text-[11px] text-[var(--accent-cognac)]">
                   Click "Pay Securely" below after scanning to confirm settlement with our gateway.
@@ -355,7 +357,7 @@ export function PaymentGatewaySection({
             </div>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
-            Protected by RBI-compliant 3D Secure v2 tokenization via {state.paymentGateway.toUpperCase()}.
+            Simulated 3D Secure verification step via {state.paymentGateway.toUpperCase()} demo flow (full card numbers and CVVs are never stored).
           </p>
         </div>
       )}
@@ -464,7 +466,7 @@ export function PaymentGatewaySection({
                     <p className="text-[11px] text-[var(--text-secondary)]">Instant paperless verification</p>
                   </div>
                   <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-cognac)]">
-                    {plan.months === 1 ? formatINR(totalAmount) : `${formatINR(installment)}/mo`}
+                    {plan.months === 1 ? formatPrice(totalAmount) : `${formatPrice(installment)}/mo`}
                   </span>
                 </button>
               );
@@ -493,7 +495,7 @@ export function PaymentGatewaySection({
         <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] space-y-1.5">
           <p className="font-semibold">Cash or Doorstep UPI Scan on Delivery</p>
           <p className="text-[var(--text-secondary)]">
-            Settle {formatINR(totalAmount)} in cash or via courier UPI QR when your Beau Rivage parcel arrives.
+            Settle {formatPrice(totalAmount)} in cash or via courier UPI QR when your Beau Rivage parcel arrives.
           </p>
         </div>
       )}
@@ -535,23 +537,38 @@ export function PaymentAuthModal({
   onCancel,
   onConfirm,
 }: PaymentAuthModalProps) {
+  const { formatPrice } = useStore();
+  useEffect(() => {
+    if (!open || processing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, processing, onCancel]);
+
   if (!open) return null;
 
   const needsOtp = method === 'card' || method === 'netbanking' || method === 'wallet' || method === 'emi';
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[#0B0807]/75">
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[#0B0807]/75"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !processing) onCancel();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Gateway Payment Authorization"
+        aria-label="Simulated Payment Authorization"
         className="w-full max-w-md bg-[var(--bg-card)] border border-[var(--border-hairline)] shadow-2xl overflow-hidden"
       >
         <div className="bg-[var(--bg-espresso)] text-[#FBF8F3] px-6 py-4 flex items-center justify-between border-b border-[var(--header-border)]">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#C69D58]" />
+            <Lock className="w-4 h-4 text-[#C69D58]" aria-hidden="true" />
             <span className="text-xs font-semibold tracking-[0.16em] uppercase">
-              {gateway.toUpperCase()} · Verified Checkout
+              {gateway.toUpperCase()} · Simulated Checkout
             </span>
           </div>
           <button
@@ -573,7 +590,7 @@ export function PaymentAuthModal({
               <p className="text-xs text-[var(--text-secondary)] mt-0.5">{summaryText}</p>
             </div>
             <span className="font-mono-tabular text-xl font-semibold text-[var(--text-primary)]">
-              {formatINR(totalAmount)}
+              {formatPrice(totalAmount)}
             </span>
           </div>
 

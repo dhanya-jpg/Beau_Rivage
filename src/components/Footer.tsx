@@ -1,7 +1,8 @@
 import { useStore } from '../context/StoreContext';
+import { openCookiePreferencesModal } from '../utils/cookieConsent';
 
 export function Footer() {
-  const { navigate } = useStore();
+  const { navigate, formatPrice } = useStore();
 
   const linkBtn = (label: string, path: string) => (
     <li key={path}>
@@ -24,8 +25,11 @@ export function Footer() {
             <h2 className="font-display text-2xl font-semibold tracking-[0.14em] uppercase text-[#FBF8F3]">
               Beau Rivage
             </h2>
-            <p className="text-sm text-[#B8AB99] leading-relaxed">
-              Contemporary luxury menswear, womenswear, footwear, horology, and saddlery crafted from European textiles—priced transparently from ₹3,000 to ₹10,000.
+            <p className="text-sm text-[#D6CBBB] leading-relaxed">
+              Contemporary luxury menswear, womenswear, footwear, horology, and saddlery—priced transparently from {formatPrice(3000)} to {formatPrice(10000)} (INR base).
+            </p>
+            <p className="text-xs text-[#C7B9A7] leading-relaxed">
+              Demo storefront · Checkout payments are simulated.
             </p>
           </div>
 
@@ -79,7 +83,7 @@ export function Footer() {
               {linkBtn('Textiles & Craftsmanship', '/craftsmanship')}
               {linkBtn('Editorial Lookbook', '/lookbook')}
               {linkBtn('Style Discovery Search', '/search')}
-              {linkBtn('Atelier Concierge', '/contact')}
+              {linkBtn('Contact & Inquiries', '/contact')}
             </ul>
           </div>
 
@@ -102,9 +106,56 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-14 pt-8 border-t border-[#2E2621] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#9D8F7F]">
-          <p>© {new Date().getFullYear()} Beau Rivage Maison. All rights reserved.</p>
-          <p>Mumbai · New Delhi · Bengaluru · Paris Atelier</p>
+        <div className="mt-14 pt-8 border-t border-[#3A302A] flex flex-col gap-5 text-xs text-[#D6CBBB]">
+          <nav aria-label="Legal and compliance policies" className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+            <button
+              type="button"
+              onClick={() => navigate('/privacy')}
+              className="hover:text-[#D4AD6A] underline underline-offset-4 transition-colors"
+            >
+              Privacy Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/terms')}
+              className="hover:text-[#D4AD6A] underline underline-offset-4 transition-colors"
+            >
+              Terms &amp; Conditions
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/cookies')}
+              className="hover:text-[#D4AD6A] underline underline-offset-4 transition-colors"
+            >
+              Cookie Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/refund-policy')}
+              className="hover:text-[#D4AD6A] underline underline-offset-4 transition-colors"
+            >
+              Refund Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/legal')}
+              className="hover:text-[#D4AD6A] underline underline-offset-4 transition-colors"
+            >
+              Business Details &amp; Notices
+            </button>
+            <button
+              type="button"
+              onClick={openCookiePreferencesModal}
+              className="text-[#D4AD6A] hover:text-[#FBF8F3] underline underline-offset-4 transition-colors font-medium"
+            >
+              Cookie Preferences
+            </button>
+          </nav>
+
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[#C7B9A7]">
+            <p>© {new Date().getFullYear()} Beau Rivage (Demo Storefront — replace entity details in Business Notices before launch).</p>
+            <p>Base currency INR · Multi-currency estimates</p>
+          </div>
         </div>
       </div>
     </footer>

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BagDrawer } from './components/BagDrawer';
+import { CookieConsent } from './components/CookieConsent';
 import { CustomCursor } from './components/CustomCursor';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
@@ -55,6 +56,21 @@ const ContactPage = lazy(() =>
 );
 const WorkspacePage = lazy(() =>
   import('./pages/WorkspacePage').then((m) => ({ default: m.WorkspacePage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsPage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.TermsPage }))
+);
+const CookiePolicyPage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.CookiePolicyPage }))
+);
+const RefundPolicyPage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.RefundPolicyPage }))
+);
+const LegalDisclosurePage = lazy(() =>
+  import('./pages/LegalPages').then((m) => ({ default: m.LegalDisclosurePage }))
 );
 
 function RouteFallback() {
@@ -119,6 +135,16 @@ function RouteView() {
         <FaqPage />
       ) : path === '/contact' ? (
         <ContactPage />
+      ) : path === '/privacy' ? (
+        <PrivacyPolicyPage />
+      ) : path === '/terms' ? (
+        <TermsPage />
+      ) : path === '/cookies' ? (
+        <CookiePolicyPage />
+      ) : path === '/refund-policy' ? (
+        <RefundPolicyPage />
+      ) : path === '/legal' ? (
+        <LegalDisclosurePage />
       ) : (
         <HomePage />
       )}
@@ -145,13 +171,17 @@ export default function App() {
     <ErrorBoundary>
       <StoreProvider>
         <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+          <a href="#main-content" className="br-skip-link">
+            Skip to main content
+          </a>
           <CustomCursor />
           <Header />
-          <div className="flex-1">
+          <div id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
             <RouteView />
           </div>
           <Footer />
           <BagDrawer />
+          <CookieConsent />
           <ToastBanner />
         </div>
       </StoreProvider>

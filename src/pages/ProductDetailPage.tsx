@@ -5,14 +5,14 @@ import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
 import type { ProductReview } from '../types/fashion';
-import { calculateEstimatedDelivery, formatINR } from '../utils/catalogLogic';
+import { calculateEstimatedDelivery } from '../utils/catalogLogic';
 
 interface ProductDetailPageProps {
   slug: string;
 }
 
 export function ProductDetailPage({ slug }: ProductDetailPageProps) {
-  const { navigate, addToBag, toggleWishlist, isWishlisted, reviews, setBagDrawerOpen } = useStore();
+  const { navigate, addToBag, toggleWishlist, isWishlisted, reviews, setBagDrawerOpen, formatPrice } = useStore();
   const product = CATALOG.find((p) => p.slug === slug) || CATALOG[0];
   const [publicReviews, setPublicReviews] = useState<ProductReview[]>([]);
 
@@ -158,11 +158,11 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
           <div className="flex items-baseline justify-between pb-5 border-b border-[var(--border-hairline)]">
             <div className="flex items-baseline gap-3">
               <span className="font-mono-tabular text-2xl font-semibold text-[var(--text-primary)]">
-                {formatINR(product.price)}
+                {formatPrice(product.price)}
               </span>
               {product.compareAtPrice && (
                 <span className="font-mono-tabular text-sm text-[var(--text-secondary)] line-through">
-                  {formatINR(product.compareAtPrice)}
+                  {formatPrice(product.compareAtPrice)}
                 </span>
               )}
             </div>
@@ -222,7 +222,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Add to Bag — {formatINR(product.price)}</span>
+                    <span>Add to Bag — {formatPrice(product.price)}</span>
                   </>
                 )}
               </button>
@@ -275,7 +275,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div className="flex items-center gap-2">
                 <Truck className="w-4 h-4 text-[var(--accent-cognac)]" />
-                <span>Free courier above ₹5,000</span>
+                <span>Free courier above {formatPrice(5000)}</span>
               </div>
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[var(--accent-cognac)]" />
@@ -286,7 +286,7 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
         </div>
       </div>
 
-      {/* Verified Client Reviews */}
+      {/* Client Reviews */}
       <section className="mt-16 pt-12 border-t border-[var(--border-hairline)]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
           <div>
@@ -294,11 +294,15 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
               Client Perspectives
             </p>
             <h2 className="font-display text-3xl font-medium text-[var(--text-primary)]">
-              Verified Reviews ({productReviews.length > 0 ? productReviews.length : product.reviewCount})
+              {productReviews.length > 0
+                ? `Submitted Client Reviews (${productReviews.length})`
+                : 'Customer Reviews (0 submitted yet)'}
             </h2>
           </div>
-          <span className="font-mono-tabular text-sm text-[var(--text-primary)]">
-            ★ {product.rating.toFixed(1)} Average Atelier Rating
+          <span className="font-mono-tabular text-xs text-[var(--text-secondary)]">
+            {productReviews.length > 0
+              ? `★ ${(productReviews.reduce((acc, r) => acc + r.rating, 0) / productReviews.length).toFixed(1)} average from submitted reviews`
+              : `Catalog preview score: ★ ${product.rating.toFixed(1)} (illustrative only)`}
           </span>
         </div>
 
@@ -310,10 +314,11 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
                 className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1" aria-label={`Rated ${rev.rating} out of 5`}>
                     {[1, 2, 3, 4, 5].map((s) => (
                       <Star
                         key={s}
+                        aria-hidden="true"
                         className="w-3.5 h-3.5"
                         fill={s <= rev.rating ? 'var(--accent-cognac)' : 'none'}
                         stroke={s <= rev.rating ? 'var(--accent-cognac)' : 'var(--text-secondary)'}
@@ -333,8 +338,11 @@ export function ProductDetailPage({ slug }: ProductDetailPageProps) {
             ))}
           </div>
         ) : (
-          <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 text-sm text-[var(--text-secondary)]">
-            Verified buyers receive an order confirmation email after purchase inviting them to review garment fit, craftsmanship, packaging, and courier delivery.
+          <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 text-sm text-[var(--text-secondary)] space-y-2">
+            <p>No customer reviews have been submitted for this piece yet.</p>
+            <p className="text-xs">
+              After placing a demo order, customers can submit honest reviews from their receipt page. We do not fabricate customer reviews.
+            </p>
           </div>
         )}
       </section>

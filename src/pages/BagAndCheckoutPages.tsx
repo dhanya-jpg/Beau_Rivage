@@ -87,7 +87,7 @@ export function WishlistPage() {
 }
 
 export function BagPage() {
-  const { user, bag, bagTotals, updateBagQuantity, removeFromBag, navigate } = useStore();
+  const { user, bag, bagTotals, currency, formatPrice, updateBagQuantity, removeFromBag, navigate } = useStore();
   const estStandard = bag.reduce((latest, item) => {
     const cat = CATALOG.find((p) => p.id === item.productId)?.category;
     const candidate = calculateEstimatedDelivery(new Date(), 'standard', cat);
@@ -182,7 +182,7 @@ export function BagPage() {
                         </button>
                       </div>
                       <span className="font-mono-tabular text-base font-medium text-[var(--text-primary)]">
-                        {formatINR(item.price * item.quantity)}
+                        {formatPrice(item.price * item.quantity)}
                       </span>
                     </div>
                   </div>
@@ -196,23 +196,28 @@ export function BagPage() {
             <div className="space-y-2.5 text-sm border-b border-[var(--border-hairline)] pb-4">
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Subtotal</span>
-                <span className="font-mono-tabular">{formatINR(bagTotals.subtotal)}</span>
+                <span className="font-mono-tabular">{formatPrice(bagTotals.subtotal)}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Insured Courier</span>
                 <span className="font-mono-tabular">
-                  {bagTotals.shipping === 0 ? 'Complimentary' : formatINR(bagTotals.shipping)}
+                  {bagTotals.shipping === 0 ? 'Complimentary' : formatPrice(bagTotals.shipping)}
                 </span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>GST (5%)</span>
-                <span className="font-mono-tabular">{formatINR(bagTotals.tax)}</span>
+                <span className="font-mono-tabular">{formatPrice(bagTotals.tax)}</span>
               </div>
             </div>
             <div className="flex justify-between text-base font-semibold text-[var(--text-primary)]">
               <span>Total</span>
-              <span className="font-mono-tabular">{formatINR(bagTotals.total)}</span>
+              <span className="font-mono-tabular">{formatPrice(bagTotals.total)}</span>
             </div>
+            {currency !== 'INR' && (
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Approximate {currency} equivalent · Settled at <span className="font-mono-tabular">{formatINR(bagTotals.total)}</span>
+              </p>
+            )}
             <p className="text-xs text-[var(--text-secondary)] flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-[var(--accent-cognac)] shrink-0" />
               <span>Estimated delivery by {estStandard.shortLabel}</span>
@@ -238,6 +243,8 @@ export function CheckoutPage() {
     user,
     authReady,
     profile,
+    currency,
+    formatPrice,
     saveOrder,
     saveAddress,
     clearBag,
@@ -281,6 +288,7 @@ export function CheckoutPage() {
 
   const [authChallengeOpen, setAuthChallengeOpen] = useState(false);
   const [challengeOtp, setChallengeOtp] = useState('');
+  const [checkoutConsent, setCheckoutConsent] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -488,6 +496,11 @@ export function CheckoutPage() {
       return;
     }
 
+    if (!checkoutConsent) {
+      setErrorMsg('Please agree to the Terms & Conditions, Refund Policy, and Privacy Policy before placing your order.');
+      return;
+    }
+
     const addrValidation = validateShippingAddress({
       fullName,
       phone,
@@ -543,9 +556,21 @@ export function CheckoutPage() {
           </h1>
         </div>
         <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-          <Lock className="w-3.5 h-3.5 text-[var(--text-primary)]" />
-          <span>256-bit verified settlement · Guaranteed delivery &amp; email confirmation</span>
+          <Lock className="w-3.5 h-3.5 text-[var(--text-primary)]" aria-hidden="true" />
+          <span>Simulated demo checkout · No real card charged</span>
         </div>
+      </div>
+
+      <div className="mb-6 p-4 border border-[var(--accent-cognac)]/45 bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] leading-relaxed">
+        <strong>Demo Storefront Notice:</strong> Payment gateways below validate input formatting in demonstration mode only. No real funds are charged and no physical courier dispatch occurs. Read our{' '}
+        <button type="button" onClick={() => navigate('/terms')} className="underline text-[var(--accent-cognac)]">
+          Terms
+        </button>{' '}
+        and{' '}
+        <button type="button" onClick={() => navigate('/refund-policy')} className="underline text-[var(--accent-cognac)]">
+          Refund Policy
+        </button>
+        .
       </div>
 
       {/* Step Progress Indicator */}
@@ -603,7 +628,7 @@ export function CheckoutPage() {
                       Size {item.size} · Qty {item.quantity}
                     </p>
                   </div>
-                  <span className="font-mono-tabular shrink-0">{formatINR(item.price * item.quantity)}</span>
+                  <span className="font-mono-tabular shrink-0">{formatPrice(item.price * item.quantity)}</span>
                 </div>
               ))}
             </div>
@@ -611,23 +636,54 @@ export function CheckoutPage() {
             <div className="space-y-2 text-sm pt-2">
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Subtotal</span>
-                <span className="font-mono-tabular">{formatINR(checkoutTotals.subtotal)}</span>
+                <span className="font-mono-tabular">{formatPrice(checkoutTotals.subtotal)}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>{shippingSpeed === 'express' ? 'Express Priority Air' : 'Insured Courier'}</span>
                 <span className="font-mono-tabular">
-                  {checkoutTotals.shipping === 0 ? 'Complimentary' : formatINR(checkoutTotals.shipping)}
+                  {checkoutTotals.shipping === 0 ? 'Complimentary' : formatPrice(checkoutTotals.shipping)}
                 </span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>GST (5%)</span>
-                <span className="font-mono-tabular">{formatINR(checkoutTotals.tax)}</span>
+                <span className="font-mono-tabular">{formatPrice(checkoutTotals.tax)}</span>
               </div>
               <div className="flex justify-between pt-3 border-t border-[var(--border-hairline)] text-base font-semibold text-[var(--text-primary)]">
                 <span>Payable Total</span>
-                <span className="font-mono-tabular">{formatINR(checkoutTotals.total)}</span>
+                <span className="font-mono-tabular">{formatPrice(checkoutTotals.total)}</span>
               </div>
+              {currency !== 'INR' && (
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Estimated {currency} display · Settlement charge is <span className="font-mono-tabular">{formatINR(checkoutTotals.total)}</span> (INR).
+                </p>
+              )}
             </div>
+
+            {user && (
+              <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={checkoutConsent}
+                  onChange={(e) => setCheckoutConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent-cognac)] shrink-0"
+                />
+                <span>
+                  I understand this is a demo checkout and agree to the{' '}
+                  <button type="button" onClick={() => navigate('/terms')} className="underline text-[var(--accent-cognac)]">
+                    Terms &amp; Conditions
+                  </button>
+                  ,{' '}
+                  <button type="button" onClick={() => navigate('/refund-policy')} className="underline text-[var(--accent-cognac)]">
+                    Refund Policy
+                  </button>
+                  , and{' '}
+                  <button type="button" onClick={() => navigate('/privacy')} className="underline text-[var(--accent-cognac)]">
+                    Privacy Policy
+                  </button>
+                  .
+                </span>
+              </label>
+            )}
 
             <button
               type="submit"
@@ -635,12 +691,12 @@ export function CheckoutPage() {
               className="w-full py-4 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.16em] uppercase disabled:opacity-50"
             >
               {!user
-                ? 'Sign In in Step 1 to Unlock Payment'
+                ? 'Sign In in Step 1 to Unlock Checkout'
                 : processing
-                  ? 'Settling Payment & Sending Order Mail...'
+                  ? 'Validating Demo Order & Sending Mail...'
                   : gatewayState.paymentMethod === 'cod'
-                    ? `Confirm COD Order — ${formatINR(checkoutTotals.total)}`
-                    : `Pay Securely via ${gatewayState.paymentGateway.toUpperCase()} — ${formatINR(checkoutTotals.total)}`}
+                    ? `Confirm Demo COD Order — ${formatPrice(checkoutTotals.total)}`
+                    : `Complete Demo Order (${gatewayState.paymentGateway.toUpperCase()}) — ${formatPrice(checkoutTotals.total)}`}
             </button>
           </aside>
         );
@@ -679,7 +735,7 @@ export function CheckoutPage() {
                       1. Verified Member Account
                     </p>
                     <p className="text-sm font-medium text-[var(--text-primary)]">
-                      {user.displayName || 'Beau Rivage Client'} ({user.email})
+                      {user.displayName || 'Beau Rivage Client'} ({user.email || user.phoneNumber})
                     </p>
                   </div>
                 </div>
@@ -897,7 +953,7 @@ export function CheckoutPage() {
                           Insured Atelier Courier
                         </span>
                         <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-cognac)]">
-                          {checkoutTotals.subtotal >= 5000 ? 'Complimentary' : formatINR(199)}
+                          {checkoutTotals.subtotal >= 5000 ? 'Complimentary' : formatPrice(199)}
                         </span>
                       </div>
                       <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -919,7 +975,7 @@ export function CheckoutPage() {
                           Express Priority Air
                         </span>
                         <span className="font-mono-tabular text-xs font-semibold text-[var(--accent-cognac)]">
-                          {formatINR(299)}
+                          {formatPrice(299)}
                         </span>
                       </div>
                       <p className="text-xs text-[var(--text-secondary)] mt-1">
@@ -961,7 +1017,7 @@ export function CheckoutPage() {
 }
 
 export function OrdersPage() {
-  const { orders, navigate } = useStore();
+  const { orders, formatPrice, navigate } = useStore();
 
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12">
@@ -1000,7 +1056,7 @@ export function OrdersPage() {
                 </p>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {order.items.length} item(s) · {(order.paymentGateway || 'razorpay').toUpperCase()} ({order.paymentMethod.toUpperCase()} ·{' '}
-                  {order.paymentStatus === 'paid' ? 'Verified Paid' : 'COD Pending'})
+                  {order.paymentStatus === 'paid' ? 'Demo Paid' : 'COD Pending'})
                 </p>
                 <p className="text-xs text-[var(--accent-cognac)]">
                   Expected Delivery: {order.estimatedDeliveryLabel || 'Within 4 business days'}
@@ -1008,7 +1064,7 @@ export function OrdersPage() {
               </div>
               <div className="flex items-center gap-4">
                 <span className="font-mono-tabular text-base font-semibold text-[var(--text-primary)]">
-                  {formatINR(order.total)}
+                  {formatPrice(order.total)}
                 </span>
                 <button
                   type="button"
@@ -1028,7 +1084,10 @@ export function OrdersPage() {
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const {
+    user,
     orders,
+    currency,
+    formatPrice,
     navigate,
     updateOrderEmailReceipt,
     showToast,
@@ -1060,7 +1119,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     );
   }
 
-  const recipientEmail = order.customerEmail || order.shippingAddress.email || 'client@beaurivage.maison';
+  const recipientEmail = order.customerEmail || order.shippingAddress.email || user?.email || 'No email provided';
   const deliveryHeadline = order.estimatedDeliveryLabel || 'Within 4 Business Days';
   const isMailDelivered =
     order.emailReceipt?.deliveryMode === 'smtp' ||
@@ -1179,7 +1238,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           </div>
         </div>
 
-        {/* Guaranteed Delivery Date + Sent Confirmation Mail Banner */}
+        {/* Estimated Delivery Date + Sent Confirmation Mail Banner */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-1">
             <p className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--accent-cognac)] flex items-center gap-1.5">
@@ -1313,7 +1372,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                   <span>Delivery: {item.estimatedDeliveryLabel || deliveryHeadline}</span>
                 </p>
               </div>
-              <span className="font-mono-tabular">{formatINR(item.price * item.quantity)}</span>
+              <span className="font-mono-tabular">{formatPrice(item.price * item.quantity)}</span>
             </div>
           ))}
         </div>
@@ -1341,22 +1400,27 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </p>
             <div className="flex justify-between text-[var(--text-secondary)]">
               <span>Subtotal</span>
-              <span className="font-mono-tabular">{formatINR(order.subtotal)}</span>
+              <span className="font-mono-tabular">{formatPrice(order.subtotal)}</span>
             </div>
             <div className="flex justify-between text-[var(--text-secondary)]">
               <span>Shipping</span>
               <span className="font-mono-tabular">
-                {order.shipping === 0 ? 'Complimentary' : formatINR(order.shipping)}
+                {order.shipping === 0 ? 'Complimentary' : formatPrice(order.shipping)}
               </span>
             </div>
             <div className="flex justify-between text-[var(--text-secondary)]">
               <span>GST</span>
-              <span className="font-mono-tabular">{formatINR(order.tax)}</span>
+              <span className="font-mono-tabular">{formatPrice(order.tax)}</span>
             </div>
             <div className="flex justify-between pt-2 border-t border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
               <span>Total</span>
-              <span className="font-mono-tabular">{formatINR(order.total)}</span>
+              <span className="font-mono-tabular">{formatPrice(order.total)}</span>
             </div>
+            {currency !== 'INR' && (
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Settled amount: <span className="font-mono-tabular">{formatINR(order.total)}</span> (INR)
+              </p>
+            )}
           </div>
         </div>
 

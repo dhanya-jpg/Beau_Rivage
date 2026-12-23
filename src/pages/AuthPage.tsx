@@ -1,7 +1,21 @@
 import React, { useState } from 'react';
-import { HardDrive, Lock, LogOut, Mail, MapPin, Package, ShieldCheck, User as UserIcon } from 'lucide-react';
+import {
+  Globe,
+  HardDrive,
+  Lock,
+  LogOut,
+  Mail,
+  MapPin,
+  MessageSquare,
+  Package,
+  ShieldCheck,
+  User as UserIcon,
+} from 'lucide-react';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { PhoneSignInForm } from '../components/PhoneSignInForm';
 import { useStore } from '../context/StoreContext';
+import type { CurrencyCode } from '../types/fashion';
+import { CURRENCY_LIST } from '../utils/currency';
 import { STYLE_EDIT_OPTIONS } from './EditorialAndCarePages';
 
 export function AuthPage() {
@@ -14,10 +28,11 @@ export function AuthPage() {
     signUpWithEmail,
     navigate,
   } = useStore();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'phone'>('signin');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [unlockedFields, setUnlockedFields] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -36,7 +51,7 @@ export function AuthPage() {
             Authenticated Session
           </p>
           <h1 className="font-display text-3xl font-medium text-[var(--text-primary)]">
-            Signed in as {user.displayName || user.email}
+            Signed in as {user.displayName || user.email || user.phoneNumber}
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
             Your Beau Rivage session is permanently persisted in your browser and synced with Firebase.
@@ -97,6 +112,10 @@ export function AuthPage() {
       setErrorMsg('Please enter your full name.');
       return;
     }
+    if (mode === 'signup' && !consentAccepted) {
+      setErrorMsg('Please agree to the Privacy Policy and Terms & Conditions to create an account.');
+      return;
+    }
     setSubmitting(true);
     try {
       if (mode === 'signin') {
@@ -127,10 +146,14 @@ export function AuthPage() {
         <div className="bg-[var(--bg-espresso)] text-[#FBF8F3] px-8 py-7 text-center space-y-1.5 border-b border-[var(--header-border)]">
           <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">Maison Membership</p>
           <h1 className="font-display text-3xl sm:text-4xl font-medium">
-            {mode === 'signin' ? 'Sign In to Beau Rivage' : 'Create Your Account'}
+            {mode === 'signin'
+              ? 'Sign In to Beau Rivage'
+              : mode === 'signup'
+                ? 'Create Your Account'
+                : 'Sign In via SMS'}
           </h1>
           <p className="text-xs text-[#D8CEC0]">
-            Permanent authorized session · Saved bag, wishlist, and order receipts
+            Automatic security alert delivered by email or SMS matching your sign-in method
           </p>
         </div>
 
@@ -145,19 +168,19 @@ export function AuthPage() {
 
           <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
             <div className="h-px flex-1 bg-[var(--border-hairline)]" />
-            <span className="uppercase tracking-[0.14em]">or enter credentials manually</span>
+            <span className="uppercase tracking-[0.14em]">or continue with email / phone</span>
             <div className="h-px flex-1 bg-[var(--border-hairline)]" />
           </div>
 
           {/* Mode Switcher */}
-          <div className="grid grid-cols-2 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
+          <div className="grid grid-cols-3 border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
             <button
               type="button"
               onClick={() => {
                 setMode('signin');
                 setErrorMsg(null);
               }}
-              className={`py-2 text-xs font-medium tracking-[0.12em] uppercase transition-colors ${
+              className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
                 mode === 'signin'
                   ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
                   : 'text-[var(--text-secondary)]'
@@ -171,17 +194,34 @@ export function AuthPage() {
                 setMode('signup');
                 setErrorMsg(null);
               }}
-              className={`py-2 text-xs font-medium tracking-[0.12em] uppercase transition-colors ${
+              className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
                 mode === 'signup'
                   ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
-              Create Account
+              Sign Up
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('phone');
+                setErrorMsg(null);
+              }}
+              className={`py-2 text-[11px] font-medium tracking-[0.1em] uppercase transition-colors ${
+                mode === 'phone'
+                  ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              Phone SMS
             </button>
           </div>
 
-          {/* Zero-Autofill Credentials Form */}
+          {mode === 'phone' ? (
+            <PhoneSignInForm onSuccess={finishAuthNavigation} />
+          ) : (
+          /* Zero-Autofill Credentials Form */
           <form autoComplete="off" onSubmit={handleEmailSubmit} className="space-y-4">
             {mode === 'signup' && (
               <div className="space-y-1.5">
@@ -251,6 +291,36 @@ export function AuthPage() {
               />
             </div>
 
+            {mode === 'signup' && (
+              <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed pt-1">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent-cognac)] shrink-0"
+                />
+                <span>
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/terms')}
+                    className="underline text-[var(--accent-cognac)]"
+                  >
+                    Terms &amp; Conditions
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/privacy')}
+                    className="underline text-[var(--accent-cognac)]"
+                  >
+                    Privacy Policy
+                  </button>{' '}
+                  and consent to receiving account sign-in alert emails.
+                </span>
+              </label>
+            )}
+
             {errorMsg && (
               <div
                 role="alert"
@@ -272,11 +342,20 @@ export function AuthPage() {
                   : 'Create Permanent Account'}
             </button>
           </form>
+          )}
 
           <div className="pt-4 border-t border-[var(--border-hairline)] flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
-            <Lock className="w-4 h-4 text-[var(--text-primary)] shrink-0 mt-0.5" />
+            <Lock className="w-4 h-4 text-[var(--text-primary)] shrink-0 mt-0.5" aria-hidden="true" />
             <p>
-              Browser autofill is intentionally disabled on this page. Once authorized, your session stays signed in permanently until you choose to sign out.
+              Browser autofill is disabled on this page. By signing in, you acknowledge our{' '}
+              <button type="button" onClick={() => navigate('/privacy')} className="underline text-[var(--accent-cognac)]">
+                Privacy Policy
+              </button>{' '}
+              and{' '}
+              <button type="button" onClick={() => navigate('/terms')} className="underline text-[var(--accent-cognac)]">
+                Terms
+              </button>
+              . Your session stays active until you sign out.
             </p>
           </div>
         </div>
@@ -291,6 +370,9 @@ export function AccountPage() {
     profile,
     orders,
     savedAddresses,
+    currency,
+    setCurrency,
+    lastSignInAlert,
     signOut,
     updateStylePreference,
     saveAddress,
@@ -370,10 +452,12 @@ export function AccountPage() {
         <div className="space-y-1">
           <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">Beau Rivage Client</p>
           <h1 className="font-display text-4xl font-medium">
-            {profile?.displayName || user.displayName || 'Member Profile'}
+            {profile?.displayName || user.displayName || user.phoneNumber || 'Member Profile'}
           </h1>
           <p className="text-sm text-[#D8CEC0]">
-            {user.email} · {user.emailVerified ? 'Verified Firebase Account' : 'Email verification pending'}
+            {user.email
+              ? `${user.email} · ${user.emailVerified ? 'Verified Firebase Account' : 'Email verification pending'}`
+              : `${user.phoneNumber || 'Phone Account'} · Verified SMS OTP Session`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -462,6 +546,50 @@ export function AccountPage() {
               Save Preferences
             </button>
           </form>
+
+          <div className="pt-5 border-t border-[var(--border-hairline)] space-y-2.5">
+            <label
+              htmlFor="account-currency"
+              className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--text-primary)]"
+            >
+              <Globe className="w-3.5 h-3.5 text-[var(--accent-cognac)]" />
+              <span>Display Currency</span>
+            </label>
+            <select
+              id="account-currency"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)]"
+            >
+              {CURRENCY_LIST.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Prices convert using approximate reference exchange rates. Checkout settles in INR.
+            </p>
+          </div>
+
+          {lastSignInAlert && (
+            <div className="pt-5 border-t border-[var(--border-hairline)] space-y-2">
+              <p className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[var(--text-primary)]">
+                {lastSignInAlert.channel === 'sms' ? (
+                  <MessageSquare className="w-3.5 h-3.5 text-[var(--accent-cognac)]" />
+                ) : (
+                  <Mail className="w-3.5 h-3.5 text-[var(--accent-cognac)]" />
+                )}
+                <span>Latest Sign-In Alert ({lastSignInAlert.channel.toUpperCase()})</span>
+              </p>
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                {lastSignInAlert.deliveryNote}
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)] font-mono-tabular">
+                Method: {lastSignInAlert.provider} · {new Date(lastSignInAlert.sentAtIso).toLocaleString()}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Saved Addresses */}
@@ -508,6 +636,7 @@ export function AccountPage() {
               <input
                 type="text"
                 autoComplete="off"
+                aria-label="Address label"
                 value={addrLabel}
                 onChange={(e) => setAddrLabel(e.target.value)}
                 placeholder="Label (Home / Studio)"
@@ -516,6 +645,7 @@ export function AccountPage() {
               <input
                 type="text"
                 autoComplete="off"
+                aria-label="Recipient name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Recipient Name"
@@ -524,6 +654,7 @@ export function AccountPage() {
               <input
                 type="tel"
                 autoComplete="off"
+                aria-label="Recipient phone number"
                 value={addrPhone}
                 onChange={(e) => setAddrPhone(e.target.value)}
                 placeholder="Phone Number"
@@ -533,6 +664,7 @@ export function AccountPage() {
             <input
               type="text"
               autoComplete="off"
+              aria-label="Street address, apartment, landmark"
               value={line1}
               onChange={(e) => setLine1(e.target.value)}
               placeholder="Street address, apartment, landmark"
@@ -542,6 +674,7 @@ export function AccountPage() {
               <input
                 type="text"
                 autoComplete="off"
+                aria-label="City"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="City"
@@ -550,6 +683,7 @@ export function AccountPage() {
               <input
                 type="text"
                 autoComplete="off"
+                aria-label="State or province"
                 value={stateName}
                 onChange={(e) => setStateName(e.target.value)}
                 placeholder="State"
@@ -558,6 +692,7 @@ export function AccountPage() {
               <input
                 type="text"
                 autoComplete="off"
+                aria-label="PIN or postal code"
                 value={postalCode}
                 onChange={(e) => setPostalCode(e.target.value)}
                 placeholder="PIN / Postal Code"
@@ -566,7 +701,7 @@ export function AccountPage() {
             </div>
             <button
               type="submit"
-              className="px-6 py-2.5 bg-[var(--accent-cognac)] text-[#FBF8F3] text-xs font-medium tracking-[0.14em] uppercase"
+              className="px-6 py-2.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-medium tracking-[0.14em] uppercase"
             >
               Save Delivery Address
             </button>

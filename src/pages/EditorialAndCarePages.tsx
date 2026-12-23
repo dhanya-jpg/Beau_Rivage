@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { EDITORIAL_IMAGES } from '../data/pages';
+import { formatCurrencyRange } from '../utils/currency';
 
 export const STYLE_EDIT_OPTIONS = [
   { slug: 'quiet-luxury', label: 'Quiet Luxury' },
@@ -14,7 +15,7 @@ export const STYLE_EDIT_OPTIONS = [
 ];
 
 export function AboutPage() {
-  const { navigate } = useStore();
+  const { navigate, currency, formatPrice } = useStore();
   return (
     <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-16">
       <section className="grid grid-cols-1 lg:grid-cols-12 border border-[var(--header-border)] bg-[var(--bg-espresso)] text-[#FBF8F3] items-stretch">
@@ -24,7 +25,7 @@ export function AboutPage() {
             Quiet tailoring without traditional luxury inflation.
           </h1>
           <p className="text-sm text-[#D8CEC0] leading-relaxed">
-            Beau Rivage unites European textile provenance with Indian artisanal finishing. Every garment—from 22-momme mulberry silk dresses to hand-lasted Tuscan loafers—is engineered to remain strictly between ₹3,000 and ₹10,000.
+            Beau Rivage unites European textile provenance with Indian artisanal finishing. Every garment—from 22-momme mulberry silk dresses to hand-lasted Tuscan loafers—is engineered to remain strictly between {formatPrice(3000)} and {formatPrice(10000)}.
           </p>
           <div>
             <button
@@ -58,7 +59,7 @@ export function AboutPage() {
           },
           {
             title: '03. Transparent Pricing',
-            body: 'Direct-to-atelier distribution eliminates six-fold retail markups, keeping every piece accessible from ₹3k to ₹10k.',
+            body: `Direct-to-atelier distribution eliminates six-fold retail markups, keeping every piece accessible from ${formatCurrencyRange(3000, 10000, currency)}.`,
           },
         ].map((pillar) => (
           <div
@@ -249,6 +250,7 @@ export function SizeGuidePage() {
 }
 
 export function ShippingReturnsPage() {
+  const { formatPrice } = useStore();
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-6">
       <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Client Care</p>
@@ -257,7 +259,7 @@ export function ShippingReturnsPage() {
       </h1>
       <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-8 space-y-4 text-sm text-[var(--text-secondary)] leading-relaxed">
         <p>
-          <strong className="text-[var(--text-primary)]">Complimentary Delivery:</strong> All orders above ₹5,000 qualify for complimentary insured express courier across India (2–4 business days).
+          <strong className="text-[var(--text-primary)]">Complimentary Delivery:</strong> All orders above {formatPrice(5000)} qualify for complimentary insured express courier across India (2–4 business days).
         </p>
         <p>
           <strong className="text-[var(--text-primary)]">Cash on Delivery:</strong> Available across 18,000+ PIN codes with phone verification at checkout.
@@ -271,9 +273,10 @@ export function ShippingReturnsPage() {
 }
 
 export function FaqPage() {
+  const { formatPrice } = useStore();
   const faqs = [
     {
-      q: 'Why are all Beau Rivage garments priced between ₹3,000 and ₹10,000?',
+      q: `Why are all Beau Rivage garments priced between ${formatPrice(3000)} and ${formatPrice(10000)}?`,
       a: 'We partner directly with European and Japanese weavers and bypass wholesale intermediaries, keeping authentic cashmere, silk, and Belgian linen attainable.',
     },
     {
@@ -286,7 +289,7 @@ export function FaqPage() {
     },
     {
       q: 'Which payment methods are supported at checkout?',
-      a: 'We support instant UPI (GPay, PhonePe, BHIM), Visa/Mastercard/RuPay cards, NetBanking across major banks, and Cash on Delivery.',
+      a: 'Checkout demonstrates UPI, Visa/Mastercard/RuPay cards, wallets, NetBanking, EMI options, and Cash on Delivery in simulated mode (no real cards are charged).',
     },
   ];
 
@@ -314,34 +317,69 @@ export function FaqPage() {
 }
 
 export function ContactPage() {
+  const { navigate } = useStore();
   const [sent, setSent] = useState(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!msg.trim()) return;
+    setErrorMsg(null);
+    if (!msg.trim()) {
+      setErrorMsg('Please enter your message before submitting.');
+      return;
+    }
+    if (!consentChecked) {
+      setErrorMsg('Please agree to the Privacy Policy and Terms before sending your inquiry.');
+      return;
+    }
     setSent(true);
+    setName('');
+    setEmail('');
     setMsg('');
+    setConsentChecked(false);
   };
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-8 py-12 space-y-8">
       <div>
-        <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Atelier Concierge</p>
+        <p className="text-xs tracking-[0.2em] uppercase text-[var(--accent-cognac)]">Client Support</p>
         <h1 className="font-display text-4xl font-medium text-[var(--text-primary)]">
-          Private Appointments &amp; Care
+          Contact &amp; Inquiries
         </h1>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-4 text-sm">
           <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
-            Flagship Salons
+            Business Contact (Placeholder)
           </h2>
-          <p className="text-[var(--text-secondary)]">Mumbai — Kala Ghoda Heritage Precinct</p>
-          <p className="text-[var(--text-secondary)]">New Delhi — Mehrauli Design Mile</p>
-          <p className="text-[var(--text-secondary)]">Bengaluru — Lavelle Road Atelier</p>
-          <p className="text-xs text-[var(--text-secondary)] pt-2">concierge@beaurivage.atelier</p>
+          <p className="text-xs uppercase tracking-[0.1em] text-[var(--accent-cognac)] font-semibold">
+            Replace with verified business details before launch
+          </p>
+          <p className="text-[var(--text-secondary)]">
+            Entity: [Insert Registered Legal Entity Name]
+          </p>
+          <p className="text-[var(--text-secondary)]">
+            Address: [Insert Registered Street Address, City, Country]
+          </p>
+          <p className="text-[var(--text-secondary)]">
+            Email: [Insert Official Support &amp; Grievance Email]
+          </p>
+          <p className="text-xs text-[var(--text-secondary)] pt-2">
+            View full disclosures on{' '}
+            <button
+              type="button"
+              onClick={() => navigate('/legal')}
+              className="underline text-[var(--accent-cognac)] hover:text-[var(--text-primary)]"
+            >
+              Business Details &amp; Notices
+            </button>
+            .
+          </p>
         </div>
 
         <form
@@ -352,25 +390,105 @@ export function ContactPage() {
           <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
             Send a Styling Inquiry
           </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Demo inquiry form — confirmation is displayed locally and not dispatched to a live ticketing inbox.
+          </p>
           {sent ? (
-            <div className="p-4 bg-[var(--bg-surface)] text-sm flex items-center gap-2 text-[var(--text-primary)]">
-              <Check className="w-4 h-4 text-[var(--accent-cognac)]" />
-              <span>Our atelier stylist will respond shortly.</span>
+            <div className="space-y-3">
+              <div
+                role="status"
+                className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-sm flex items-center gap-2 text-[var(--text-primary)]"
+              >
+                <Check className="w-4 h-4 text-[var(--accent-cognac)] shrink-0" aria-hidden="true" />
+                <span>Inquiry recorded locally (demo mode).</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSent(false)}
+                className="text-xs underline text-[var(--accent-cognac)]"
+              >
+                Send another inquiry
+              </button>
             </div>
           ) : (
             <>
-              <textarea
-                rows={4}
-                value={msg}
-                onChange={(e) => setMsg(e.target.value)}
-                placeholder="Ask about sizing, fabric care, or private tailoring..."
-                className="w-full p-3 text-sm border border-[var(--border-hairline)]"
-              />
+              <div className="space-y-1.5">
+                <label htmlFor="contact-name" className="block text-[11px] font-semibold tracking-[0.12em] uppercase text-[var(--text-primary)]">
+                  Your Name (Optional)
+                </label>
+                <input
+                  id="contact-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter your name"
+                  className="w-full px-3 py-2.5 text-sm border border-[var(--border-hairline)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="contact-email" className="block text-[11px] font-semibold tracking-[0.12em] uppercase text-[var(--text-primary)]">
+                  Email Address (Optional)
+                </label>
+                <input
+                  id="contact-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@domain.com"
+                  className="w-full px-3 py-2.5 text-sm border border-[var(--border-hairline)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="contact-message" className="block text-[11px] font-semibold tracking-[0.12em] uppercase text-[var(--text-primary)]">
+                  Message
+                </label>
+                <textarea
+                  id="contact-message"
+                  rows={4}
+                  required
+                  value={msg}
+                  onChange={(e) => setMsg(e.target.value)}
+                  placeholder="Ask about sizing, fabric care, or order inquiries..."
+                  className="w-full p-3 text-sm border border-[var(--border-hairline)]"
+                />
+              </div>
+              <label className="flex items-start gap-2.5 text-xs text-[var(--text-secondary)] cursor-pointer leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={consentChecked}
+                  onChange={(e) => setConsentChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[var(--accent-cognac)] shrink-0"
+                />
+                <span>
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/privacy')}
+                    className="underline text-[var(--accent-cognac)]"
+                  >
+                    Privacy Policy
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/terms')}
+                    className="underline text-[var(--accent-cognac)]"
+                  >
+                    Terms &amp; Conditions
+                  </button>{' '}
+                  for handling this inquiry.
+                </span>
+              </label>
+              {errorMsg && (
+                <p role="alert" className="text-xs text-[var(--accent-cognac)]">
+                  {errorMsg}
+                </p>
+              )}
               <button
                 type="submit"
                 className="px-6 py-3 bg-[var(--bg-inverted)] text-[var(--text-inverted)] hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors text-xs font-medium tracking-[0.14em] uppercase"
               >
-                Send Message
+                Submit Inquiry
               </button>
             </>
           )}

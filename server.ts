@@ -15,6 +15,7 @@ import type {
   PaymentMethod,
   ProductReview,
   ShippingSpeed,
+  SignInAlertSummary,
 } from './src/types/fashion.ts';
 import {
   buildOrderEmailPayload,
@@ -25,6 +26,13 @@ import {
   validatePaymentInput,
   validateShippingAddress,
 } from './src/utils/catalogLogic.ts';
+import {
+  buildSignInEmailPayload,
+  buildSignInSmsBody,
+  formatAuthProviderLabel,
+  isValidE164Phone,
+  maskPhoneNumber,
+} from './src/utils/signInAlert.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
@@ -52,11 +60,15 @@ if (firebaseProjectId) {
 }
 
 const serverReviews: ProductReview[] = [];
+const signInAlertCooldown = new Map<string, number>();
+const SIGNIN_ALERT_COOLDOWN_MS = 15_000;
 
 async function verifyBearerUser(req: express.Request): Promise<{
   uid: string;
   email?: string;
   name?: string;
+  phoneNumber?: string;
+  signInProvider?: string;
 } | null> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -71,13 +83,128 @@ async function verifyBearerUser(req: express.Request): Promise<{
 
   try {
     const decoded = await getAuth().verifyIdToken(token);
+    const provider =
+      typeof decoded.firebase?.sign_in_provider === 'string'
+        ? decoded.firebase.sign_in_provider
+        : undefined;
     return {
       uid: decoded.uid,
       email: typeof decoded.email === 'string' ? decoded.email : undefined,
       name: typeof decoded.name === 'string' ? decoded.name : undefined,
+      phoneNumber: typeof decoded.phone_number === 'string' ? decoded.phone_number : undefined,
+      signInProvider: provider,
     };
   } catch {
     return null;
+  }
+}
+
+function normalizeTwilioFromNumber(raw: string): string {
+  const cleaned = raw.trim().replace(/[\s\-()]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  if (/^[1-9]\d{6,14}$/.test(cleaned)) return `+${cleaned}`;
+  return cleaned;
+}
+
+function getTwilioConfig() {
+  const accountSid = (process.env.TWILIO_ACCOUNT_SID || '').replace(/\s+/g, '');
+  const authToken = (process.env.TWILIO_AUTH_TOKEN || '').replace(/\s+/g, '');
+  const fromNumber = normalizeTwilioFromNumber(process.env.TWILIO_FROM_NUMBER || '');
+  const sidPresent = Boolean(accountSid);
+  const tokenPresent = Boolean(authToken);
+  const fromPresent = Boolean(fromNumber);
+  const validSid = /^AC[a-zA-Z0-9]{32}$/.test(accountSid);
+  const validFrom = isValidE164Phone(fromNumber);
+  const configured = Boolean(validSid && tokenPresent && validFrom);
+
+  let status: 'ready' | 'missing_vars' | 'invalid_sid' | 'invalid_from' = 'ready';
+  if (!sidPresent || !tokenPresent || !fromPresent) {
+    status = 'missing_vars';
+  } else if (!validSid) {
+    status = 'invalid_sid';
+  } else if (!validFrom) {
+    status = 'invalid_from';
+  }
+
+  return {
+    accountSid,
+    authToken,
+    fromNumber,
+    configured,
+    status,
+    sidPresent,
+    tokenPresent,
+    fromPresent,
+    validSid,
+    validFrom,
+  };
+}
+
+async function dispatchSignInSms(
+  toPhone: string,
+  bodyText: string
+): Promise<{ sent: boolean; mode: 'twilio' | 'unconfigured'; note: string }> {
+  const cfg = getTwilioConfig();
+  if (!cfg.configured) {
+    const reason =
+      cfg.status === 'invalid_sid'
+        ? 'TWILIO_ACCOUNT_SID must start with "AC" followed by 32 alphanumeric characters.'
+        : cfg.status === 'invalid_from'
+          ? 'TWILIO_FROM_NUMBER must be a valid E.164 phone number (e.g., +15551234567).'
+          : 'Twilio SMS secrets (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER) are missing.';
+    return {
+      sent: false,
+      mode: 'unconfigured',
+      note: reason,
+    };
+  }
+  if (!isValidE164Phone(toPhone)) {
+    return {
+      sent: false,
+      mode: 'unconfigured',
+      note: 'Verified phone number is not in valid E.164 format.',
+    };
+  }
+
+  const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages.json`;
+  const authHeader = `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`;
+  const form = new URLSearchParams({
+    To: toPhone.trim(),
+    From: cfg.fromNumber,
+    Body: bodyText.slice(0, 600),
+  });
+
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form.toString(),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      console.warn('Twilio SMS dispatch failed with HTTP status:', resp.status);
+      return {
+        sent: false,
+        mode: 'unconfigured',
+        note: `SMS provider rejected the request (HTTP ${resp.status}). Verify Twilio credentials and sender number.`,
+      };
+    }
+    return {
+      sent: true,
+      mode: 'twilio',
+      note: `Security SMS sent to ${maskPhoneNumber(toPhone)}`,
+    };
+  } catch {
+    console.warn('Twilio SMS dispatch timed out or failed.');
+    return {
+      sent: false,
+      mode: 'unconfigured',
+      note: 'Unable to reach SMS provider right now. Check Twilio configuration.',
+    };
   }
 }
 
@@ -243,12 +370,182 @@ async function createServer() {
 
   app.get('/api/health', (_req, res) => {
     const cfg = getSmtpConfig();
+    const twilio = getTwilioConfig();
     res.json({
       ok: true,
       brand: 'Beau Rivage',
       smtpConfigured: cfg.configured,
+      smsConfigured: twilio.configured,
+      smsStatus: twilio.status,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.post('/api/twilio/verify', async (req, res) => {
+    const authUser = await verifyBearerUser(req);
+    if (firebaseProjectId && !authUser) {
+      res.status(401).json({ error: 'Authentication required to verify Twilio SMS delivery.' });
+      return;
+    }
+    const cfg = getTwilioConfig();
+    if (!cfg.configured) {
+      res.json({
+        configured: false,
+        ok: false,
+        status: cfg.status,
+        message:
+          cfg.status === 'invalid_sid'
+            ? 'TWILIO_ACCOUNT_SID must start with "AC" followed by 32 alphanumeric characters.'
+            : cfg.status === 'invalid_from'
+              ? 'TWILIO_FROM_NUMBER must be a valid E.164 phone number (e.g., +15551234567).'
+              : 'Twilio environment variables are incomplete.',
+      });
+      return;
+    }
+    try {
+      const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}.json`;
+      const authHeader = `Basic ${Buffer.from(`${cfg.accountSid}:${cfg.authToken}`).toString('base64')}`;
+      const resp = await fetch(endpoint, {
+        method: 'GET',
+        headers: { Authorization: authHeader },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        res.json({
+          configured: true,
+          ok: false,
+          status: `http_${resp.status}`,
+          message: `Twilio rejected credentials (HTTP ${resp.status}). Verify TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.`,
+        });
+        return;
+      }
+      res.json({
+        configured: true,
+        ok: true,
+        status: 'ready',
+        message: 'Connected cleanly to Twilio SMS API.',
+      });
+    } catch {
+      res.json({
+        configured: true,
+        ok: false,
+        status: 'network_error',
+        message: 'Unable to reach Twilio API right now.',
+      });
+    }
+  });
+
+  app.post('/api/auth/notify-signin', async (req, res) => {
+    try {
+      const authUser = await verifyBearerUser(req);
+      if (!authUser) {
+        res.status(401).json({ error: 'Authentication required to send sign-in notification.' });
+        return;
+      }
+
+      const rawAction = req.body?.action;
+      const action: 'signin' | 'signup' = rawAction === 'signup' ? 'signup' : 'signin';
+      const nowMs = Date.now();
+      const sentAtIso = new Date(nowMs).toISOString();
+      const provider = authUser.signInProvider || 'password';
+      const providerLabel = formatAuthProviderLabel(provider);
+
+      // Rate-limit sign-in notifications per user to avoid email/SMS spam
+      if (signInAlertCooldown.size > 1000) {
+        for (const [k, ts] of signInAlertCooldown.entries()) {
+          if (nowMs - ts > SIGNIN_ALERT_COOLDOWN_MS) signInAlertCooldown.delete(k);
+        }
+      }
+      const lastSent = signInAlertCooldown.get(authUser.uid) || 0;
+      const prefersSms = provider === 'phone' && Boolean(authUser.phoneNumber);
+
+      if (nowMs - lastSent < SIGNIN_ALERT_COOLDOWN_MS) {
+        const cooldownAlert: SignInAlertSummary = {
+          channel: prefersSms ? 'sms' : 'email',
+          target: prefersSms
+            ? maskPhoneNumber(authUser.phoneNumber || '')
+            : authUser.email || 'Account',
+          provider: providerLabel,
+          action,
+          deliveryMode: 'cooldown',
+          deliveryNote: 'A sign-in alert was already sent moments ago.',
+          sentAtIso,
+        };
+        res.json({ sent: false, alert: cooldownAlert });
+        return;
+      }
+      signInAlertCooldown.set(authUser.uid, nowMs);
+
+      if (prefersSms && authUser.phoneNumber) {
+        const smsBody = buildSignInSmsBody({
+          displayName: authUser.name,
+          action,
+          phoneNumber: authUser.phoneNumber,
+          timestampIso: sentAtIso,
+        });
+        const smsResult = await dispatchSignInSms(authUser.phoneNumber, smsBody);
+        const smsAlert: SignInAlertSummary = {
+          channel: 'sms',
+          target: maskPhoneNumber(authUser.phoneNumber),
+          provider: providerLabel,
+          action,
+          deliveryMode: smsResult.mode,
+          deliveryNote: smsResult.note,
+          sentAtIso,
+          textContent: smsBody,
+        };
+        res.json({ sent: smsResult.sent, alert: smsAlert });
+        return;
+      }
+
+      if (!authUser.email) {
+        const missingAlert: SignInAlertSummary = {
+          channel: 'email',
+          target: 'Unavailable',
+          provider: providerLabel,
+          action,
+          deliveryMode: 'unconfigured',
+          deliveryNote: 'No verified email or phone number is attached to this account.',
+          sentAtIso,
+        };
+        res.json({ sent: false, alert: missingAlert });
+        return;
+      }
+
+      const payload = buildSignInEmailPayload({
+        recipientEmail: authUser.email,
+        displayName: authUser.name,
+        signInProvider: provider,
+        action,
+        timestampIso: sentAtIso,
+        appOrigin: resolveAppOrigin(req),
+      });
+      const receipt = await dispatchTransactionalEmail(
+        authUser.email,
+        payload.subject,
+        payload.htmlContent,
+        payload.textContent
+      );
+      const emailAlert: SignInAlertSummary = {
+        channel: 'email',
+        target: authUser.email,
+        provider: providerLabel,
+        action,
+        deliveryMode: receipt.deliveryMode === 'smtp' ? 'smtp' : 'unconfigured',
+        deliveryNote:
+          receipt.deliveryMode === 'smtp'
+            ? `Security email sent to ${authUser.email}`
+            : receipt.deliveryNote || 'Server SMTP did not deliver the alert.',
+        sentAtIso,
+        subject: payload.subject,
+        htmlContent: payload.htmlContent,
+        textContent: payload.textContent,
+      };
+      res.json({ sent: receipt.deliveryMode === 'smtp', alert: emailAlert });
+    } catch (error) {
+      console.error('Sign-in alert error:', error);
+      res.status(500).json({ error: 'Unable to dispatch sign-in alert.' });
+    }
   });
 
   app.post('/api/smtp/verify', async (req, res) => {

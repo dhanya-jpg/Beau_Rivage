@@ -1,7 +1,8 @@
+import { useEffect } from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CATALOG } from '../data/catalog';
-import { formatINR, FREE_SHIPPING_THRESHOLD } from '../utils/catalogLogic';
+import { FREE_SHIPPING_THRESHOLD } from '../utils/catalogLogic';
 import { GarmentStudioPlate } from './GarmentStudioPlate';
 
 export function BagDrawer() {
@@ -9,12 +10,25 @@ export function BagDrawer() {
     user,
     bag,
     bagTotals,
+    currency,
+    formatPrice,
     bagDrawerOpen,
     setBagDrawerOpen,
     updateBagQuantity,
     removeFromBag,
     navigate,
   } = useStore();
+
+  useEffect(() => {
+    if (!bagDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setBagDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [bagDrawerOpen, setBagDrawerOpen]);
 
   if (!bagDrawerOpen) return null;
 
@@ -31,6 +45,8 @@ export function BagDrawer() {
       />
 
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label="Shopping bag"
         className="relative z-10 w-full max-w-md bg-[var(--bg-canvas)] text-[var(--text-primary)] h-full flex flex-col border-l border-[var(--border-hairline)] shadow-2xl"
       >
@@ -56,7 +72,7 @@ export function BagDrawer() {
           <p className="text-xs text-[var(--text-primary)]">
             {bagTotals.freeShippingRemaining === 0 && bagTotals.subtotal > 0
               ? 'Complimentary insured courier delivery unlocked.'
-              : `Add ${formatINR(bagTotals.freeShippingRemaining)} more for complimentary delivery.`}
+              : `Add ${formatPrice(bagTotals.freeShippingRemaining)} more for complimentary delivery.`}
           </p>
           <div className="h-1 w-full bg-[var(--border-hairline)] overflow-hidden">
             <div
@@ -73,7 +89,7 @@ export function BagDrawer() {
               <ShoppingBag className="w-10 h-10 mx-auto text-[var(--text-secondary)]" strokeWidth={1.2} />
               <p className="font-display text-2xl text-[var(--text-primary)]">Your bag is empty</p>
               <p className="text-sm text-[var(--text-secondary)]">
-                Explore tailored silhouettes priced between ₹3,000 and ₹10,000.
+                Explore tailored silhouettes priced between {formatPrice(3000)} and {formatPrice(10000)}.
               </p>
               <button
                 type="button"
@@ -154,7 +170,7 @@ export function BagDrawer() {
                         </button>
                       </div>
                       <span className="font-mono-tabular text-sm font-medium">
-                        {formatINR(item.price * item.quantity)}
+                        {formatPrice(item.price * item.quantity)}
                       </span>
                     </div>
                   </div>
@@ -170,22 +186,27 @@ export function BagDrawer() {
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Subtotal</span>
-                <span className="font-mono-tabular">{formatINR(bagTotals.subtotal)}</span>
+                <span className="font-mono-tabular">{formatPrice(bagTotals.subtotal)}</span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Delivery</span>
                 <span className="font-mono-tabular">
-                  {bagTotals.shipping === 0 ? 'Complimentary' : formatINR(bagTotals.shipping)}
+                  {bagTotals.shipping === 0 ? 'Complimentary' : formatPrice(bagTotals.shipping)}
                 </span>
               </div>
               <div className="flex justify-between text-[var(--text-secondary)]">
                 <span>Estimated GST (5%)</span>
-                <span className="font-mono-tabular">{formatINR(bagTotals.tax)}</span>
+                <span className="font-mono-tabular">{formatPrice(bagTotals.tax)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-[var(--border-hairline)] font-semibold text-[var(--text-primary)]">
                 <span>Total</span>
-                <span className="font-mono-tabular">{formatINR(bagTotals.total)}</span>
+                <span className="font-mono-tabular">{formatPrice(bagTotals.total)}</span>
               </div>
+              {currency !== 'INR' && (
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Estimated {currency} display — settled in INR at checkout.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
