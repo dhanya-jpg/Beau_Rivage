@@ -17,6 +17,7 @@ export const db = typedFirebaseConfig.firestoreDatabaseId
   ? getFirestore(app, typedFirebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
 export const auth = getAuth(app);
+auth.useDeviceLanguage();
 
 export const WORKSPACE_SCOPES: string[] = [
   'https://www.googleapis.com/auth/drive',

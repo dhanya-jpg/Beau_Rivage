@@ -363,7 +363,7 @@ function resolveAppOrigin(req: express.Request): string {
   return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
 }
 
-async function createServer() {
+export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
@@ -993,6 +993,12 @@ async function createServer() {
     }
   });
 
+  return app;
+}
+
+async function createServer() {
+  const app = createApiApp();
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1013,5 +1019,7 @@ async function createServer() {
   });
 }
 
-createServer();
+if (!process.env.VERCEL) {
+  createServer();
+}
 

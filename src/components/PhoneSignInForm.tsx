@@ -9,6 +9,14 @@ import { useStore } from '../context/StoreContext';
 import { auth } from '../lib/firebase';
 import { isValidE164Phone, normalizePhoneToE164 } from '../utils/signInAlert';
 
+declare global {
+  interface Window {
+    grecaptcha?: {
+      reset: (widgetId?: number) => void;
+    };
+  }
+}
+
 const COUNTRY_CODES = [
   { code: '+91', label: 'India (+91)' },
   { code: '+1', label: 'US / Canada (+1)' },
@@ -38,8 +46,32 @@ export function PhoneSignInForm({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaWidgetIdRef = useRef<number | null>(null);
   const rawId = useId();
   const recaptchaContainerId = `br-recaptcha-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+  const resetRecaptcha = async () => {
+    const verifier = recaptchaRef.current;
+    if (!verifier) return;
+    try {
+      const widgetId =
+        recaptchaWidgetIdRef.current ?? (await verifier.render());
+      recaptchaWidgetIdRef.current = widgetId;
+      if (window.grecaptcha && typeof widgetId === 'number') {
+        window.grecaptcha.reset(widgetId);
+        return;
+      }
+    } catch {
+      // Fall back to clearing verifier if widget cannot be reset
+    }
+    try {
+      verifier.clear();
+    } catch {
+      // ignore cleanup failures
+    }
+    recaptchaRef.current = null;
+    recaptchaWidgetIdRef.current = null;
+  };
 
   useEffect(() => {
     return () => {
@@ -50,6 +82,7 @@ export function PhoneSignInForm({
           // ignore cleanup failures
         }
         recaptchaRef.current = null;
+        recaptchaWidgetIdRef.current = null;
       }
     };
   }, []);
@@ -69,46 +102,50 @@ export function PhoneSignInForm({
 
     setBusy(true);
     try {
-      if (recaptchaRef.current) {
+      if (!recaptchaRef.current) {
+        const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
+          size: 'invisible',
+          callback: () => {
+            // reCAPTCHA solved; signInWithPhoneNumber proceeds
+          },
+          'expired-callback': () => {
+            void resetRecaptcha();
+          },
+        });
+        recaptchaRef.current = verifier;
         try {
-          recaptchaRef.current.clear();
+          recaptchaWidgetIdRef.current = await verifier.render();
         } catch {
-          // ignore
+          recaptchaWidgetIdRef.current = null;
         }
-        recaptchaRef.current = null;
       }
-      const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
-        size: 'invisible',
-      });
-      recaptchaRef.current = verifier;
-      const result = await signInWithPhoneNumber(auth, e164, verifier);
+      const result = await signInWithPhoneNumber(auth, e164, recaptchaRef.current);
       setConfirmation(result);
       showToast(`Verification SMS sent to ${e164}`);
     } catch (err: any) {
       const code = err?.code || '';
       if (code === 'auth/operation-not-allowed') {
         setErrorMsg(
-          'Phone (SMS) sign-in is not enabled yet in Firebase Console -> Authentication -> Sign-in method. Please enable Phone or use Google/Email above.'
+          'Phone (SMS) sign-in is not enabled yet in Firebase Console → Authentication → Sign-in method. Enable Phone and configure an SMS region policy.'
         );
       } else if (code === 'auth/billing-not-enabled') {
         setErrorMsg(
           'Firebase Phone SMS requires billing enabled on the project (or add test phone numbers in Firebase Console).'
         );
+      } else if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'This domain is not authorized for Phone Auth. Add it in Firebase Console → Authentication → Settings → Authorized domains (note: localhost is not supported).'
+        );
       } else if (code === 'auth/invalid-phone-number') {
         setErrorMsg('The phone number format is invalid. Double-check the country code and digits.');
-      } else if (code === 'auth/too-many-requests') {
-        setErrorMsg('Too many OTP attempts. Please wait a moment and try again.');
+      } else if (code === 'auth/captcha-check-failed') {
+        setErrorMsg('reCAPTCHA verification failed. Please retry sending the SMS code.');
+      } else if (code === 'auth/quota-exceeded' || code === 'auth/too-many-requests') {
+        setErrorMsg('SMS quota or attempt limit reached. Please wait a moment and try again.');
       } else {
         setErrorMsg(err?.message || 'Could not send verification SMS right now.');
       }
-      if (recaptchaRef.current) {
-        try {
-          recaptchaRef.current.clear();
-        } catch {
-          // ignore
-        }
-        recaptchaRef.current = null;
-      }
+      await resetRecaptcha();
     } finally {
       setBusy(false);
     }
@@ -187,7 +224,7 @@ export function PhoneSignInForm({
           <p className="text-xs text-[var(--text-secondary)] flex items-start gap-2 leading-relaxed">
             <MessageSquare className="w-3.5 h-3.5 text-[var(--accent-cognac)] shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              We send a 6-digit SMS code to verify your phone. Upon sign-in, security alerts are routed automatically via SMS instead of email.
+              We send a 6-digit SMS code to verify your phone. Standard message and data rates may apply. Upon sign-in, security alerts are routed automatically via SMS instead of email.
             </span>
           </p>
 
