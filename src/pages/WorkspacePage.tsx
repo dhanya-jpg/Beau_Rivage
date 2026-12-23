@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
+  FilePlus2,
   FileText,
   FolderOpen,
   HardDrive,
@@ -10,6 +11,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  ScrollText,
   Search,
   Send,
   Trash2,
@@ -19,12 +21,17 @@ import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { WorkspaceConfirmModal } from '../components/WorkspaceConfirmModal';
 import { useStore } from '../context/StoreContext';
 import {
+  appendTextToGoogleDoc,
   createAtelierNoteInDrive,
+  createGoogleDoc,
+  createOrderSummaryGoogleDoc,
   deleteDriveFile,
   formatDriveBytes,
   getGmailMessageDetail,
+  getGoogleDoc,
   listDriveFiles,
   listGmailMessages,
+  listGoogleDocs,
   renameDriveFile,
   sendGmailMessage,
   sendOrderReceiptViaGmail,
@@ -35,9 +42,11 @@ import {
   type WorkspaceDriveFile,
   type WorkspaceGmailMessageDetail,
   type WorkspaceGmailMessageSummary,
+  type WorkspaceGoogleDocDetail,
+  type WorkspaceGoogleDocSummary,
 } from '../utils/workspaceApi';
 
-type WorkspaceTab = 'gmail' | 'drive';
+type WorkspaceTab = 'gmail' | 'drive' | 'docs';
 
 interface PendingMutation {
   title: string;
@@ -90,6 +99,18 @@ export function WorkspacePage() {
   const [renameDraft, setRenameDraft] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Google Docs State
+  const [docsQuery, setDocsQuery] = useState('');
+  const [docsList, setDocsList] = useState<WorkspaceGoogleDocSummary[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [docsError, setDocsError] = useState<string | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<WorkspaceGoogleDocDetail | null>(null);
+  const [loadingDocDetail, setLoadingDocDetail] = useState(false);
+  const [newDocOpen, setNewDocOpen] = useState(false);
+  const [newDocTitle, setNewDocTitle] = useState('');
+  const [newDocBody, setNewDocBody] = useState('');
+  const [appendText, setAppendText] = useState('');
+
   // Explicit User Confirmation State
   const [pendingAction, setPendingAction] = useState<PendingMutation | null>(null);
   const [executingMutation, setExecutingMutation] = useState(false);
@@ -141,15 +162,35 @@ export function WorkspacePage() {
     [driveQuery, handleApiError, workspaceAccessToken]
   );
 
+  const fetchDocs = useCallback(
+    async (queryOverride?: string) => {
+      if (!workspaceAccessToken) return;
+      setLoadingDocs(true);
+      setDocsError(null);
+      try {
+        const docs = await listGoogleDocs(workspaceAccessToken, queryOverride ?? docsQuery);
+        setDocsList(docs);
+      } catch (err) {
+        handleApiError(err, setDocsError);
+      } finally {
+        setLoadingDocs(false);
+      }
+    },
+    [docsQuery, handleApiError, workspaceAccessToken]
+  );
+
   useEffect(() => {
     if (!workspaceAccessToken) {
       setGmailMessages([]);
       setDriveFiles([]);
+      setDocsList([]);
       setSelectedMessage(null);
+      setSelectedDoc(null);
       return;
     }
     fetchGmail('');
     fetchDrive('');
+    fetchDocs('');
   }, [workspaceAccessToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleGoogleConnect = async () => {
@@ -158,7 +199,9 @@ export function WorkspacePage() {
     try {
       const token = await connectWorkspaceGoogle();
       if (!token) {
-        setAuthNotice('Google signed in without a Workspace token. Please allow Drive & Gmail access in the pop-up.');
+        setAuthNotice(
+          'Google signed in without a Workspace token. Please allow Gmail, Drive, and Docs access in the pop-up.'
+        );
       }
     } catch {
       setAuthNotice('Sign-in was cancelled or blocked. Please allow pop-ups and try again.');
@@ -383,6 +426,99 @@ export function WorkspacePage() {
     });
   };
 
+  const openGoogleDoc = async (documentId: string) => {
+    if (!workspaceAccessToken) return;
+    setLoadingDocDetail(true);
+    setDocsError(null);
+    try {
+      const detail = await getGoogleDoc(workspaceAccessToken, documentId);
+      setSelectedDoc(detail);
+      setAppendText('');
+    } catch (err) {
+      handleApiError(err, setDocsError);
+    } finally {
+      setLoadingDocDetail(false);
+    }
+  };
+
+  const requestCreateGoogleDoc = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!workspaceAccessToken) return;
+    const cleanTitle = newDocTitle.trim();
+    const cleanBody = newDocBody.trim();
+    if (!cleanTitle) {
+      showToast('Enter a document title.');
+      return;
+    }
+    setPendingAction({
+      title: 'Create New Google Doc?',
+      description: 'Creates a new live Google Doc in your connected Google account.',
+      details: [
+        `Title: ${cleanTitle}`,
+        cleanBody ? 'Includes initial text content' : 'Blank document ready to edit',
+      ],
+      confirmLabel: 'Create Google Doc',
+      execute: async () => {
+        const created = await createGoogleDoc(workspaceAccessToken, cleanTitle, cleanBody);
+        setNewDocOpen(false);
+        setNewDocTitle('');
+        setNewDocBody('');
+        showToast(`Created "${created.title}" in Google Docs`);
+        await fetchDocs();
+        if (created.documentId) {
+          await openGoogleDoc(created.documentId);
+        }
+      },
+    });
+  };
+
+  const requestExportOrderDoc = () => {
+    if (!workspaceAccessToken || orders.length === 0) return;
+    const latest = orders[0];
+    setPendingAction({
+      title: `Create Order Summary Doc for ${latest.orderNumber}?`,
+      description:
+        'Creates a formatted Google Doc containing items, shipping address, delivery estimate, and INR totals.',
+      details: [`Title: Beau Rivage Order ${latest.orderNumber}`, `Items: ${latest.items.length}`],
+      confirmLabel: 'Create Order Doc',
+      execute: async () => {
+        const created = await createOrderSummaryGoogleDoc(workspaceAccessToken, latest);
+        showToast(`Exported ${latest.orderNumber} to Google Docs`);
+        await fetchDocs();
+        if (created.documentId) {
+          await openGoogleDoc(created.documentId);
+        }
+      },
+    });
+  };
+
+  const requestAppendToGoogleDoc = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!workspaceAccessToken || !selectedDoc) return;
+    const addition = appendText.trim();
+    if (!addition) {
+      showToast('Enter the note or text you want to append.');
+      return;
+    }
+    const targetDoc = selectedDoc;
+    setPendingAction({
+      title: `Append Text to "${targetDoc.title}"?`,
+      description: 'Adds your text to the end of this live Google Doc.',
+      details: [
+        `Document: ${targetDoc.title}`,
+        `Preview: ${addition.length > 90 ? `${addition.slice(0, 90)}…` : addition}`,
+      ],
+      confirmLabel: 'Append to Doc',
+      execute: async () => {
+        await appendTextToGoogleDoc(workspaceAccessToken, targetDoc.documentId, addition);
+        setAppendText('');
+        showToast(`Updated "${targetDoc.title}"`);
+        await openGoogleDoc(targetDoc.documentId);
+        await fetchDocs();
+      },
+    });
+  };
+
   if (!authReady) {
     return (
       <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-6">
@@ -396,43 +532,55 @@ export function WorkspacePage() {
 
   if (needsAuth) {
     return (
-      <main className="max-w-3xl mx-auto px-4 sm:px-8 py-14 sm:py-20">
+      <main className="max-w-4xl mx-auto px-4 sm:px-8 py-14 sm:py-20">
         <section className="bg-[var(--bg-card)] border border-[var(--border-hairline)] overflow-hidden">
           <div className="bg-[var(--bg-espresso)] text-[#FBF8F3] px-8 py-8 border-b border-[var(--header-border)] space-y-2">
             <p className="text-xs tracking-[0.2em] uppercase text-[#C69D58]">
               Google Workspace Integration
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-medium">
-              Connect Gmail &amp; Google Drive
+              Connect Gmail, Drive &amp; Google Docs
             </h1>
-            <p className="text-sm text-[#D8CEC0] max-w-xl leading-relaxed">
-              Authorize your Google account to send Beau Rivage order confirmations straight through Gmail, read concierge messages, and archive invoices or wardrobe lookbooks in Google Drive.
+            <p className="text-sm text-[#D8CEC0] max-w-2xl leading-relaxed">
+              Authorize your Google account to send Beau Rivage order confirmations through Gmail, archive invoices in Google Drive, and create or update fitting notes and order summaries in Google Docs.
             </p>
           </div>
 
           <div className="p-8 sm:p-10 space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
                 <div className="flex items-center gap-2 text-[var(--accent-cognac)]">
-                  <Mail className="w-4 h-4" />
+                  <Mail className="w-4 h-4 shrink-0" />
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em]">
-                    Gmail Order &amp; Concierge Hub
+                    Gmail Concierge
                   </h2>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Deliver order confirmations with delivery dates and review links straight to your inbox, browse threads, and compose replies with confirmation before sending.
+                  Deliver order confirmations with delivery dates and review links, browse threads, and compose replies with confirmation before sending.
                 </p>
               </div>
 
               <div className="p-5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
                 <div className="flex items-center gap-2 text-[var(--accent-cognac)]">
-                  <HardDrive className="w-4 h-4" />
+                  <HardDrive className="w-4 h-4 shrink-0" />
                   <h2 className="text-xs font-semibold uppercase tracking-[0.14em]">
-                    Google Drive Atelier Vault
+                    Google Drive Vault
                   </h2>
                 </div>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Browse live Google Drive files, save formatted HTML order invoices to your Beau Rivage Atelier folder, upload assets, and organize styling notes.
+                  Browse live Google Drive files, save HTML order invoices to your Beau Rivage Atelier folder, upload assets, and rename or remove files.
+                </p>
+              </div>
+
+              <div className="p-5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
+                <div className="flex items-center gap-2 text-[var(--accent-cognac)]">
+                  <ScrollText className="w-4 h-4 shrink-0" />
+                  <h2 className="text-xs font-semibold uppercase tracking-[0.14em]">
+                    Google Docs Studio
+                  </h2>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Read live Google Docs, draft wardrobe or alteration briefs, export order summaries as formatted documents, and append notes safely.
                 </p>
               </div>
             </div>
@@ -455,7 +603,7 @@ export function WorkspacePage() {
               />
               <p className="text-[11px] text-[var(--text-secondary)] text-center">
                 {user
-                  ? `Signed in as ${user.email}. Click above once to authorize live Gmail & Drive access for this session.`
+                  ? `Signed in as ${user.email}. Click above once to authorize live Gmail, Drive & Docs access for this session.`
                   : 'OAuth access stays strictly in memory for this session and clears when you sign out.'}
               </p>
             </div>
@@ -475,7 +623,7 @@ export function WorkspacePage() {
             <span>Connected to Google Workspace</span>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-medium">
-            Gmail &amp; Google Drive Atelier
+            Gmail, Drive &amp; Docs Atelier
           </h1>
           <p className="text-xs text-[#D8CEC0]">
             Active session for <strong>{user.email}</strong>
@@ -507,6 +655,19 @@ export function WorkspacePage() {
           >
             <HardDrive className="w-3.5 h-3.5" />
             <span>Google Drive ({driveFiles.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('docs')}
+            className={`px-4 py-2.5 text-xs font-medium tracking-[0.12em] uppercase inline-flex items-center gap-2 border transition-colors ${
+              tab === 'docs'
+                ? 'bg-[var(--accent-cognac)] border-[var(--accent-cognac)] text-[#FBF8F3]'
+                : 'border-[var(--header-border)] text-[#EAE1D4] hover:border-[#C69D58]'
+            }`}
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+            <span>Google Docs ({docsList.length})</span>
           </button>
 
           <button
@@ -978,6 +1139,262 @@ export function WorkspacePage() {
                 );
               })
             )}
+          </div>
+        </section>
+      )}
+
+      {/* DOCS TAB */}
+      {tab === 'docs' && (
+        <section className="space-y-6">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                fetchDocs();
+              }}
+              className="flex flex-1 gap-2"
+            >
+              <div className="relative flex-1">
+                <label htmlFor="workspace-docs-search" className="sr-only">
+                  Search Google Docs by title
+                </label>
+                <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="workspace-docs-search"
+                  type="text"
+                  value={docsQuery}
+                  onChange={(e) => setDocsQuery(e.target.value)}
+                  placeholder="Search Google Docs by title..."
+                  className="w-full pl-9 pr-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2.5 bg-[var(--bg-inverted)] text-[var(--text-inverted)] text-xs font-medium uppercase tracking-[0.12em]"
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchDocs()}
+                aria-label="Refresh Google Docs list"
+                className="px-3 py-2.5 border border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--accent-cognac)]"
+              >
+                <RefreshCw className={`w-4 h-4 ${loadingDocs ? 'animate-spin' : ''}`} />
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {orders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={requestExportOrderDoc}
+                  className="px-4 py-2.5 border border-[var(--accent-cognac)] text-[var(--accent-cognac)] hover:bg-[var(--accent-cognac)] hover:text-[#FBF8F3] transition-colors text-xs font-semibold tracking-[0.1em] uppercase inline-flex items-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Export Order {orders[0].orderNumber}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setNewDocOpen((prev) => !prev)}
+                className="px-4 py-2.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold tracking-[0.12em] uppercase inline-flex items-center gap-1.5"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                <span>New Google Doc</span>
+              </button>
+            </div>
+          </div>
+
+          {newDocOpen && (
+            <form
+              onSubmit={requestCreateGoogleDoc}
+              className="bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 space-y-4"
+            >
+              <h2 className="font-display text-2xl font-medium text-[var(--text-primary)]">
+                Create New Google Doc
+              </h2>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-google-doc-title"
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]"
+                >
+                  Document Title
+                </label>
+                <input
+                  id="new-google-doc-title"
+                  type="text"
+                  value={newDocTitle}
+                  onChange={(e) => setNewDocTitle(e.target.value)}
+                  placeholder="e.g., Autumn Tailoring Measurements"
+                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-google-doc-body"
+                  className="block text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]"
+                >
+                  Initial Content (Optional)
+                </label>
+                <textarea
+                  id="new-google-doc-body"
+                  rows={4}
+                  value={newDocBody}
+                  onChange={(e) => setNewDocBody(e.target.value)}
+                  placeholder="Write wardrobe notes, garment care instructions, or styling details..."
+                  className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                />
+              </div>
+              <div className="flex gap-3">
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 bg-[var(--accent-cognac)] text-[#FBF8F3] text-xs font-semibold uppercase tracking-[0.14em]"
+                >
+                  Review &amp; Create
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewDocOpen(false)}
+                  className="px-5 py-2.5 border border-[var(--border-hairline)] text-xs uppercase tracking-[0.12em]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {docsError && (
+            <div
+              role="alert"
+              className="p-4 border border-[var(--accent-cognac)] bg-[var(--accent-cognac)]/10 text-xs text-[var(--accent-cognac)] flex items-center justify-between gap-4"
+            >
+              <span>{docsError}</span>
+              <button type="button" onClick={() => fetchDocs()} className="underline font-semibold">
+                Retry
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-5 bg-[var(--bg-card)] border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)]">
+              {loadingDocs ? (
+                <div className="p-5 space-y-3">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div key={n} className="h-16 bg-[var(--bg-surface)] animate-pulse" />
+                  ))}
+                </div>
+              ) : docsList.length === 0 ? (
+                <div className="p-10 text-center space-y-2">
+                  <ScrollText className="w-8 h-8 mx-auto text-[var(--text-secondary)]" strokeWidth={1.3} />
+                  <p className="font-display text-2xl text-[var(--text-primary)]">
+                    No Google Docs found
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Try clearing the search query, create a new document, or export an order summary.
+                  </p>
+                </div>
+              ) : (
+                docsList.map((docItem) => {
+                  const active = selectedDoc?.documentId === docItem.id;
+                  return (
+                    <button
+                      key={docItem.id}
+                      type="button"
+                      onClick={() => openGoogleDoc(docItem.id)}
+                      className={`w-full text-left p-4 space-y-1 transition-colors ${
+                        active
+                          ? 'bg-[var(--bg-surface)] border-l-2 border-[var(--accent-cognac)]'
+                          : 'hover:bg-[var(--bg-surface)]/60'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <ScrollText className="w-4 h-4 text-[var(--accent-cognac)] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[var(--text-primary)] truncate">
+                            {docItem.name}
+                          </p>
+                          <p className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                            {docItem.modifiedTime
+                              ? `Modified ${new Date(docItem.modifiedTime).toLocaleDateString('en-IN')}`
+                              : 'Google Doc'}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="lg:col-span-7 bg-[var(--bg-card)] border border-[var(--border-hairline)] p-6 sm:p-8 min-h-[360px]">
+              {loadingDocDetail ? (
+                <div className="space-y-4">
+                  <div className="h-8 w-2/3 bg-[var(--bg-surface)] animate-pulse" />
+                  <div className="h-44 bg-[var(--bg-surface)] animate-pulse" />
+                </div>
+              ) : !selectedDoc ? (
+                <div className="h-64 flex flex-col items-center justify-center text-center space-y-2 text-[var(--text-secondary)]">
+                  <ScrollText className="w-8 h-8" strokeWidth={1.2} />
+                  <p className="font-display text-2xl text-[var(--text-primary)]">
+                    Select a Google Doc to read
+                  </p>
+                  <p className="text-xs max-w-sm">
+                    Live document text loads straight from Google Docs and stays private to your active session.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div className="pb-4 border-b border-[var(--border-hairline)] flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1 min-w-0">
+                      <h2 className="font-display text-2xl sm:text-3xl font-medium text-[var(--text-primary)] break-words">
+                        {selectedDoc.title}
+                      </h2>
+                      <p className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                        Document ID: {selectedDoc.documentId}
+                      </p>
+                    </div>
+                    <a
+                      href={selectedDoc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-2 border border-[var(--border-hairline)] hover:border-[var(--accent-cognac)] text-xs uppercase tracking-[0.1em] inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <span>Open in Google Docs</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+
+                  <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-sm text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed max-h-[360px] overflow-y-auto">
+                    {selectedDoc.textContent || 'This document is currently empty.'}
+                  </div>
+
+                  <form onSubmit={requestAppendToGoogleDoc} className="space-y-3 pt-2 border-t border-[var(--border-hairline)]">
+                    <label
+                      htmlFor="append-google-doc-note"
+                      className="block text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-primary)]"
+                    >
+                      Append Note to Document
+                    </label>
+                    <textarea
+                      id="append-google-doc-note"
+                      rows={3}
+                      value={appendText}
+                      onChange={(e) => setAppendText(e.target.value)}
+                      placeholder="Add tailoring notes, follow-up reminders, or order remarks..."
+                      className="w-full px-3.5 py-2.5 text-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 bg-[var(--accent-cognac)] text-[#FBF8F3] hover:bg-[var(--accent-cognac-hover)] transition-colors text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Review &amp; Append Text</span>
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
           </div>
         </section>
       )}

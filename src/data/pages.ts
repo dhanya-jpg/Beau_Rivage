@@ -277,7 +277,7 @@ export const PAGE_DIRECTORY: PageMeta[] = [
   { path: '/orders', title: 'Order History & Tracking', eyebrow: 'Your Orders', description: 'Order records, estimated delivery windows, and email receipts.', group: 'account' },
   { path: '/auth', title: 'Sign In or Create Account', eyebrow: 'Maison Membership', description: 'Synchronized access across bag, wishlist, and order receipts.', group: 'account' },
   { path: '/account', title: 'Client Profile & Addresses', eyebrow: 'Account Settings', description: 'Manage saved delivery addresses and preferred fashion aesthetics.', group: 'account' },
-  { path: '/workspace', title: 'Gmail & Google Drive Atelier', eyebrow: 'Google Workspace', description: 'Send order receipts via Gmail and archive invoices or lookbooks in Google Drive.', group: 'account' },
+  { path: '/workspace', title: 'Gmail, Drive & Google Docs Atelier', eyebrow: 'Google Workspace', description: 'Send order receipts via Gmail, archive invoices in Google Drive, and create or read documents in Google Docs.', group: 'account' },
 ];
 
 export const ALL_STATIC_PATHS = ['/', ...PAGE_DIRECTORY.map((p) => p.path)];

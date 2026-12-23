@@ -1,4 +1,4 @@
-import type { Product } from '../types/fashion';
+import type { Product } from '../types/fashion.ts';
 
 export const CATALOG: Product[] = [
   // ================= SIGNATURE BESTSELLERS (TOP 8 UNIQUE PHOTOS FOR HOME + DEPTS) =================

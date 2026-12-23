@@ -160,7 +160,7 @@ export function AuthPage() {
         <div className="p-8 sm:p-10 space-y-7">
           {/* Google Sign-In Primary Option */}
           <GoogleSignInButton
-            label="Sign in with Google (Includes Gmail & Drive)"
+            label="Sign in with Google (Gmail, Drive & Docs)"
             disabled={submitting}
             onClick={handleGoogleSignIn}
             className="w-full"
@@ -468,7 +468,7 @@ export function AccountPage() {
           >
             <Mail className="w-3.5 h-3.5" />
             <HardDrive className="w-3.5 h-3.5" />
-            <span>Gmail &amp; Drive</span>
+            <span>Gmail, Drive &amp; Docs</span>
           </button>
           <button
             type="button"

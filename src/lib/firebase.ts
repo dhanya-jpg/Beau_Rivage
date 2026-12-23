@@ -46,6 +46,8 @@ export const WORKSPACE_SCOPES: string[] = [
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/gmail.settings.basic',
   'https://www.googleapis.com/auth/gmail.settings.sharing',
+  'https://www.googleapis.com/auth/documents',
+  'https://www.googleapis.com/auth/documents.readonly',
 ];
 
 export const googleProvider = new GoogleAuthProvider();

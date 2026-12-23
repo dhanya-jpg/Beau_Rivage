@@ -416,7 +416,7 @@ export function Header() {
               <p className="text-[11px] tracking-[0.18em] uppercase text-[#C69D58]">Account &amp; Maison</p>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <button type="button" onClick={() => go(user ? '/account' : '/auth')} className="text-left py-1">{user ? 'Profile' : 'Sign In'}</button>
-                <button type="button" onClick={() => go('/workspace')} className="text-left py-1">Gmail &amp; Drive</button>
+                <button type="button" onClick={() => go('/workspace')} className="text-left py-1">Gmail, Drive &amp; Docs</button>
                 <button type="button" onClick={() => go('/orders')} className="text-left py-1">Orders</button>
                 <button type="button" onClick={() => go('/wishlist')} className="text-left py-1">Wishlist ({wishlistIds.length})</button>
                 <button type="button" onClick={() => go('/about')} className="text-left py-1">About Maison</button>

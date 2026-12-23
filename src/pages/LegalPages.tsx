@@ -151,9 +151,9 @@ export function PrivacyPolicyPage() {
               </tr>
               <tr>
                 <td className="p-3 font-medium text-[var(--text-primary)]">Google Workspace (Optional)</td>
-                <td className="p-3">Google OAuth access token for Gmail/Drive actions you explicitly confirm</td>
+                <td className="p-3">Google OAuth access token for Gmail, Drive, and Docs actions you explicitly confirm</td>
                 <td className="p-3">Browser memory only (never written to localStorage or server DB)</td>
-                <td className="p-3">Sending your own receipt via Gmail or saving an order dossier to Drive</td>
+                <td className="p-3">Sending receipts via Gmail, saving invoices to Drive, or managing documents in Docs</td>
               </tr>
               <tr>
                 <td className="p-3 font-medium text-[var(--text-primary)]">Sign-In Alerts</td>
@@ -177,7 +177,7 @@ export function PrivacyPolicyPage() {
           <li><strong className="text-[var(--text-primary)]">Google Firebase (Auth &amp; Firestore):</strong> Hosts user accounts, sessions, profiles, bags, wishlists, addresses, and orders in region <code className="font-mono-tabular">asia-southeast1</code>.</li>
           <li><strong className="text-[var(--text-primary)]">Configured SMTP Mail Provider:</strong> Delivers order confirmation emails and email sign-in alerts.</li>
           <li><strong className="text-[var(--text-primary)]">Twilio SMS API:</strong> Delivers SMS sign-in security alerts exclusively when you authenticate using your phone number.</li>
-          <li><strong className="text-[var(--text-primary)]">Google Gmail &amp; Drive APIs:</strong> Used only if you connect your Google account and confirm an action.</li>
+          <li><strong className="text-[var(--text-primary)]">Google Gmail, Drive &amp; Docs APIs:</strong> Used only if you connect your Google account and confirm an action.</li>
           <li><strong className="text-[var(--text-primary)]">Google Fonts &amp; External Image CDNs:</strong> Your browser requests typography and product photography directly from external hosts, which receive standard network metadata (IP address, user agent). See our{' '}
             <button type="button" onClick={() => navigate('/legal')} className="underline text-[var(--accent-cognac)]">
               Third-Party Services &amp; Embeds
@@ -348,7 +348,7 @@ export function CookiePolicyPage() {
                 <td className="p-3 font-mono-tabular text-[var(--text-primary)]">Google OAuth Access Token</td>
                 <td className="p-3">Session Memory Only</td>
                 <td className="p-3">Current tab / until sign-out</td>
-                <td className="p-3">Held strictly in JavaScript memory for Gmail &amp; Drive API actions</td>
+                <td className="p-3">Held strictly in JavaScript memory for Gmail, Drive &amp; Docs API actions</td>
               </tr>
             </tbody>
           </table>
@@ -462,7 +462,7 @@ export function LegalDisclosurePage() {
         <ul className="list-disc pl-5 space-y-1.5">
           <li><strong className="text-[var(--text-primary)]">Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`):</strong> Loads Cormorant Garamond, Plus Jakarta Sans, and JetBrains Mono webfonts.</li>
           <li><strong className="text-[var(--text-primary)]">Firebase Authentication &amp; Cloud Firestore:</strong> Identity management (Google, Email/Password, Phone OTP with invisible reCAPTCHA) and database persistence.</li>
-          <li><strong className="text-[var(--text-primary)]">Google Workspace APIs (Gmail &amp; Drive):</strong> Opt-in client-side OAuth integration triggered only when a signed-in user connects their Google account.</li>
+          <li><strong className="text-[var(--text-primary)]">Google Workspace APIs (Gmail, Drive &amp; Docs):</strong> Opt-in client-side OAuth integration triggered only when a signed-in user connects their Google account.</li>
           <li><strong className="text-[var(--text-primary)]">Configured SMTP Server:</strong> Server-side dispatch of order receipts and email sign-in alerts.</li>
           <li><strong className="text-[var(--text-primary)]">Twilio REST API:</strong> Server-side dispatch of SMS sign-in security alerts for phone-authenticated accounts.</li>
           <li><strong className="text-[var(--text-primary)]">External Image CDNs (`images.unsplash.com`, `cdn.dummyjson.com`):</strong> Serve catalog photography referenced by URL.</li>

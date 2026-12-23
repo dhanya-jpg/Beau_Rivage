@@ -95,7 +95,7 @@ export function Footer() {
             <ul className="space-y-2">
               {linkBtn('Sign In / Create Account', '/auth')}
               {linkBtn('Profile & Addresses', '/account')}
-              {linkBtn('Gmail & Drive Workspace', '/workspace')}
+              {linkBtn('Gmail, Drive & Docs Hub', '/workspace')}
               {linkBtn('Order History & Tracking', '/orders')}
               {linkBtn('Saved Wishlist', '/wishlist')}
               {linkBtn('Shopping Bag', '/bag')}

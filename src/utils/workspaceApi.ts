@@ -26,6 +26,21 @@ export interface WorkspaceGmailMessageDetail extends WorkspaceGmailMessageSummar
   bodyText: string;
 }
 
+export interface WorkspaceGoogleDocSummary {
+  id: string;
+  name: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+}
+
+export interface WorkspaceGoogleDocDetail {
+  documentId: string;
+  title: string;
+  textContent: string;
+  url: string;
+  revisionId?: string;
+}
+
 export class WorkspaceApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -423,4 +438,217 @@ export async function deleteDriveFile(accessToken: string, fileId: string): Prom
   await googleFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, accessToken, {
     method: 'DELETE',
   });
+}
+
+function readStructuralElementsText(elements: unknown): string {
+  if (!Array.isArray(elements)) return '';
+  let text = '';
+  for (const rawEl of elements) {
+    const el = rawEl as {
+      paragraph?: { elements?: { textRun?: { content?: string } }[] };
+      table?: { tableRows?: { tableCells?: { content?: unknown[] }[] }[] };
+      tableOfContents?: { content?: unknown[] };
+    };
+    if (el?.paragraph?.elements && Array.isArray(el.paragraph.elements)) {
+      for (const pe of el.paragraph.elements) {
+        if (typeof pe?.textRun?.content === 'string') {
+          text += pe.textRun.content;
+        }
+      }
+    } else if (el?.table?.tableRows && Array.isArray(el.table.tableRows)) {
+      for (const row of el.table.tableRows) {
+        const cellTexts = (row.tableCells || []).map((cell) =>
+          readStructuralElementsText(cell.content).trim()
+        );
+        if (cellTexts.some(Boolean)) {
+          text += `${cellTexts.join(' | ')}\n`;
+        }
+      }
+    } else if (el?.tableOfContents?.content) {
+      text += readStructuralElementsText(el.tableOfContents.content);
+    }
+  }
+  return text;
+}
+
+export function extractGoogleDocText(doc: unknown): string {
+  const typed = doc as { body?: { content?: unknown[] } } | null | undefined;
+  return readStructuralElementsText(typed?.body?.content).replace(/\r\n/g, '\n').trim();
+}
+
+export function buildOrderGoogleDocText(order: CustomerOrder): string {
+  const placedDate = new Date(order.createdAtIso).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  const addr = order.shippingAddress;
+  const itemLines = order.items.map(
+    (item, index) =>
+      `${index + 1}. ${item.name} (${item.colorName}, Size ${item.size}) — Qty ${item.quantity} × ₹${item.price.toLocaleString('en-IN')}`
+  );
+  const addressLine = [
+    addr.fullName,
+    addr.line1,
+    addr.landmark,
+    `${addr.city}, ${addr.state} ${addr.postalCode}`,
+  ]
+    .filter((part) => Boolean(part && part.trim()))
+    .join(', ');
+
+  return [
+    'BEAU RIVAGE — ORDER SUMMARY & INVOICE',
+    `Order Number: ${order.orderNumber}`,
+    `Order Date: ${placedDate}`,
+    `Status: ${order.orderStatus.toUpperCase()} (${order.paymentStatus.replace('_', ' ').toUpperCase()})`,
+    `Payment Method: ${order.paymentMethod.toUpperCase()}`,
+    `Expected Delivery: ${order.estimatedDeliveryLabel || 'Confirmed at dispatch'}`,
+    '',
+    'SHIPPING TO',
+    addressLine || 'Not specified',
+    addr.phone ? `Phone: ${addr.phone}` : '',
+    order.customerEmail || addr.email ? `Email: ${order.customerEmail || addr.email}` : '',
+    '',
+    'ITEMS',
+    ...itemLines,
+    '',
+    'TOTALS (INR)',
+    `Subtotal: ₹${order.subtotal.toLocaleString('en-IN')}`,
+    `Shipping: ₹${order.shipping.toLocaleString('en-IN')}`,
+    `GST / Tax: ₹${order.tax.toLocaleString('en-IN')}`,
+    `Grand Total: ₹${order.total.toLocaleString('en-IN')}`,
+    '',
+    'Generated via Beau Rivage Google Workspace Atelier.',
+  ]
+    .filter((line) => line !== undefined)
+    .join('\n');
+}
+
+export async function listGoogleDocs(
+  accessToken: string,
+  searchTerm = ''
+): Promise<WorkspaceGoogleDocSummary[]> {
+  const qParts = [
+    "mimeType = 'application/vnd.google-apps.document'",
+    'trashed = false',
+  ];
+  if (searchTerm.trim()) {
+    const escaped = searchTerm.trim().replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    qParts.push(`name contains '${escaped}'`);
+  }
+  const qs = new URLSearchParams({
+    q: qParts.join(' and '),
+    pageSize: '25',
+    orderBy: 'modifiedTime desc',
+    fields: 'files(id,name,mimeType,modifiedTime,webViewLink)',
+  });
+  const data = await googleFetch(`https://www.googleapis.com/drive/v3/files?${qs.toString()}`, accessToken);
+  if (!Array.isArray(data?.files)) return [];
+  return data.files.map((file: Record<string, unknown>) => {
+    const id = String(file.id || '');
+    return {
+      id,
+      name: String(file.name || 'Untitled Document'),
+      modifiedTime: typeof file.modifiedTime === 'string' ? file.modifiedTime : undefined,
+      webViewLink:
+        typeof file.webViewLink === 'string'
+          ? file.webViewLink
+          : id
+            ? `https://docs.google.com/document/d/${encodeURIComponent(id)}/edit`
+            : undefined,
+    } satisfies WorkspaceGoogleDocSummary;
+  });
+}
+
+export async function getGoogleDoc(
+  accessToken: string,
+  documentId: string
+): Promise<WorkspaceGoogleDocDetail> {
+  const doc = await googleFetch(
+    `https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,
+    accessToken
+  );
+  const id = String(doc?.documentId || documentId);
+  return {
+    documentId: id,
+    title: String(doc?.title || 'Untitled Document'),
+    textContent: extractGoogleDocText(doc),
+    url: `https://docs.google.com/document/d/${encodeURIComponent(id)}/edit`,
+    revisionId: typeof doc?.revisionId === 'string' ? doc.revisionId : undefined,
+  };
+}
+
+export async function createGoogleDoc(
+  accessToken: string,
+  title: string,
+  initialText = ''
+): Promise<{ documentId: string; title: string; url: string }> {
+  const cleanTitle = title.trim() || 'Untitled Beau Rivage Document';
+  const created = await googleFetch('https://docs.googleapis.com/v1/documents', accessToken, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: cleanTitle }),
+  });
+  const documentId = String(created?.documentId || '');
+  if (documentId && initialText.trim()) {
+    await googleFetch(
+      `https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}:batchUpdate`,
+      accessToken,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requests: [
+            {
+              insertText: {
+                location: { index: 1 },
+                text: `${initialText.trim()}\n`,
+              },
+            },
+          ],
+        }),
+      }
+    );
+  }
+  return {
+    documentId,
+    title: String(created?.title || cleanTitle),
+    url: `https://docs.google.com/document/d/${encodeURIComponent(documentId)}/edit`,
+  };
+}
+
+export async function appendTextToGoogleDoc(
+  accessToken: string,
+  documentId: string,
+  text: string
+): Promise<void> {
+  const clean = text.trim();
+  if (!clean) return;
+  await googleFetch(
+    `https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}:batchUpdate`,
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: [
+          {
+            insertText: {
+              endOfSegmentLocation: { segmentId: '' },
+              text: `\n${clean}\n`,
+            },
+          },
+        ],
+      }),
+    }
+  );
+}
+
+export async function createOrderSummaryGoogleDoc(
+  accessToken: string,
+  order: CustomerOrder
+): Promise<{ documentId: string; title: string; url: string }> {
+  const title = `Beau Rivage Order ${order.orderNumber}`;
+  const content = buildOrderGoogleDocText(order);
+  return createGoogleDoc(accessToken, title, content);
 }

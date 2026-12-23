@@ -1,4 +1,4 @@
-import { COLOR_FAMILY_OPTIONS } from '../data/catalog';
+import { COLOR_FAMILY_OPTIONS } from '../data/catalog.ts';
 import type {
   BagLineItem,
   CatalogFilterState,
@@ -9,7 +9,7 @@ import type {
   Product,
   ShippingAddress,
   ShippingSpeed,
-} from '../types/fashion';
+} from '../types/fashion.ts';
 
 export const DEFAULT_FILTERS: CatalogFilterState = {
   search: '',
