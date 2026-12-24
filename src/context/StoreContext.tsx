@@ -26,6 +26,7 @@ import {
 import { CATALOG } from '../data/catalog';
 import {
   auth,
+  basicGoogleProvider,
   clearCachedWorkspaceAccessToken,
   db,
   getCachedWorkspaceAccessToken,
@@ -694,7 +695,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (token) {
       setCachedWorkspaceAccessToken(token);
       setWorkspaceAccessToken(token);
-      showToast('Connected Google account with Gmail & Drive access');
+      showToast('Connected Google account with Gmail, Drive & Docs access');
     } else {
       showToast('Signed in with Google');
     }
@@ -707,11 +708,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithGoogle = useCallback(async () => {
-    const token = await connectWorkspaceGoogle();
-    if (auth.currentUser) {
-      void notifyAfterSignIn(auth.currentUser, 'signin', token);
+    const result = await signInWithPopup(auth, basicGoogleProvider);
+    showToast('Signed in with Google');
+    if (result.user) {
+      void notifyAfterSignIn(result.user, 'signin', null);
     }
-  }, [connectWorkspaceGoogle, notifyAfterSignIn]);
+  }, [notifyAfterSignIn, showToast]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {

@@ -20,8 +20,21 @@ export function CheckoutAuthGate() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in was cancelled.');
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'This domain is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMsg('Your browser blocked the Google Sign-In pop-up. Please allow pop-ups and try again.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setErrorMsg('Google Sign-In was closed before finishing. Please try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMsg('Google Sign-In is not enabled in Firebase Console → Authentication → Sign-in method.');
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Google sign-in was cancelled.');
+      }
     } finally {
       setSubmitting(false);
     }

@@ -51,6 +51,11 @@ export const WORKSPACE_SCOPES: string[] = [
   'https://www.googleapis.com/auth/documents.readonly',
 ];
 
+export const basicGoogleProvider = new GoogleAuthProvider();
+basicGoogleProvider.addScope('email');
+basicGoogleProvider.addScope('profile');
+basicGoogleProvider.setCustomParameters({ prompt: 'select_account' });
+
 export const googleProvider = new GoogleAuthProvider();
 for (const scope of WORKSPACE_SCOPES) {
   googleProvider.addScope(scope);

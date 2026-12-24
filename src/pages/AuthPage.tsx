@@ -92,9 +92,21 @@ export function AuthPage() {
     try {
       await signInWithGoogle();
       finishAuthNavigation();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in was cancelled.';
-      setErrorMsg(msg);
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          'This domain is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMsg('Your browser blocked the Google Sign-In pop-up. Please allow pop-ups for this site and try again.');
+      } else if (code === 'auth/popup-closed-by-user') {
+        setErrorMsg('Google Sign-In was closed before finishing. Please try again.');
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMsg('Google Sign-In is not enabled in Firebase Console → Authentication → Sign-in method.');
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Google sign-in was cancelled.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -160,7 +172,7 @@ export function AuthPage() {
         <div className="p-8 sm:p-10 space-y-7">
           {/* Google Sign-In Primary Option */}
           <GoogleSignInButton
-            label="Sign in with Google (Gmail, Drive & Docs)"
+            label="Sign in with Google"
             disabled={submitting}
             onClick={handleGoogleSignIn}
             className="w-full"
